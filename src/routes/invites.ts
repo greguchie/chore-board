@@ -3,6 +3,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { pool } from "../db.js";
 import { requireRole } from "../middleware/auth.js";
+import { publishBoardEvent } from "../realtime/events.js";
 import { hashToken } from "../tokens.js";
 
 const INVITE_TTL_DAYS = 7;
@@ -70,11 +71,17 @@ invitesRouter.post("/accept", async (req, res) => {
   const { boardId, role } = invite.rows[0];
 
   // Idempotent: if you're already a member, your role stays as it is.
-  await pool.query(
-    `INSERT INTO members (board_id, user_id, role) VALUES ($1, $2, $3)
-     ON CONFLICT (board_id, user_id) DO NOTHING`,
+  const joined = await pool.query(
+    `INSERT INTO members AS m (board_id, user_id, role) VALUES ($1, $2, $3)
+     ON CONFLICT (board_id, user_id) DO NOTHING
+     RETURNING m.id, m.board_id AS "boardId", m.user_id AS "userId",
+               m.role, m.joined_at AS "joinedAt"`,
     [boardId, userId, role],
   );
+  // Only announce a real join, not a repeat tap on the same link.
+  if (joined.rows.length > 0) {
+    publishBoardEvent(boardId, "member.added", { member: joined.rows[0] }, userId);
+  }
 
   // Same shape as GET /boards/:id, so the app can open the board right away.
   const { rows } = await pool.query(

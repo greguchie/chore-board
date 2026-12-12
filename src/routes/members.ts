@@ -3,6 +3,7 @@ import { z } from "zod";
 import { pool } from "../db.js";
 import { requireRole } from "../middleware/auth.js";
 import { invalidateBoardTasks } from "../cache.js";
+import { publishBoardEvent } from "../realtime/events.js";
 
 // The board-membership gate in app.ts runs before every route here,
 // so res.locals.boardRole is always set.
@@ -53,6 +54,7 @@ membersRouter.post("/", requireRole("owner", "admin"), async (req, res) => {
      VALUES ($1, $2, $3) RETURNING ${columns}`,
     [boardId, userId, role],
   );
+  publishBoardEvent(boardId, "member.added", { member: rows[0] }, res.locals.userId);
   res.status(201).json(rows[0]);
 });
 
@@ -107,6 +109,7 @@ membersRouter.patch("/:memberId", requireRole("owner"), async (req, res) => {
      RETURNING ${columns}`,
     [memberId, boardId, body.data.role],
   );
+  publishBoardEvent(boardId, "member.updated", { member: rows[0] }, res.locals.userId);
   res.json(rows[0]);
 });
 
@@ -153,5 +156,12 @@ membersRouter.delete("/:memberId", async (req, res) => {
     boardId,
   ]);
   await invalidateBoardTasks(boardId); // CACHE: ON DELETE SET NULL just cleared their task assignments
+  // REALTIME: userId lets the WebSocket server drop the removed user's subscription.
+  publishBoardEvent(
+    boardId,
+    "member.removed",
+    { memberId, userId: target.userId },
+    res.locals.userId,
+  );
   res.status(204).end();
 });

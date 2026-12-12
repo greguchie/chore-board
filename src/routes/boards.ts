@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { pool } from "../db.js";
 import { invalidateBoardTasks } from "../cache.js";
+import { publishBoardEvent } from "../realtime/events.js";
 
 export const boardsRouter = Router();
 
@@ -128,6 +129,8 @@ boardsRouter.patch("/:id", async (req, res) => {
      RETURNING ${columns}`,
     [params.data.id, name ?? null, description ?? null],
   );
+  // No myRole in the event: it differs for each member who receives it.
+  publishBoardEvent(params.data.id, "board.updated", { board: rows[0] }, res.locals.userId);
   // Include the caller's role, like every other board response.
   res.json({ ...rows[0], myRole: role });
 });
@@ -150,5 +153,7 @@ boardsRouter.delete("/:id", async (req, res) => {
   }
   await pool.query("DELETE FROM boards WHERE id = $1", [params.data.id]);
   await invalidateBoardTasks(params.data.id); // CACHE: the board's tasks were deleted with it
+  // REALTIME: the WebSocket server drops every subscription to this board after sending it.
+  publishBoardEvent(params.data.id, "board.deleted", { boardId: params.data.id }, res.locals.userId);
   res.status(204).end();
 });
