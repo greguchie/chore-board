@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { pool } from '../db.js';
 import { logger } from '../logger.js';
 import { verifyAccessToken } from '../tokens.js';
+import { startBoardEventSubscriber, type BoardEvent } from './events.js';
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const MAX_MESSAGE_BYTES = 16 * 1024;
@@ -25,7 +26,7 @@ type Client = WebSocket & {
 
 type Auth = { userId: string; expiresAt: number };
 
-// boardId -> open connections subscribed to it. Step 5 broadcasts through this.
+// boardId -> open connections on THIS instance subscribed to it.
 const boardSubscribers = new Map<string, Set<Client>>();
 
 // Every message from a client must match one of these shapes.
@@ -82,6 +83,38 @@ function removeSubscription(ws: Client, boardId: string) {
   if (!subscribers) return;
   subscribers.delete(ws);
   if (subscribers.size === 0) boardSubscribers.delete(boardId);
+}
+
+// Send an event to every local socket subscribed to its board.
+function broadcastToBoard(event: BoardEvent) {
+  const subscribers = boardSubscribers.get(event.boardId);
+  if (!subscribers) return;
+  const payload = JSON.stringify({ type: 'event', ...event });
+  for (const ws of subscribers) {
+    if (ws.readyState === ws.OPEN) ws.send(payload);
+  }
+}
+
+// After a removal or board deletion, those sockets must stop receiving the board's
+// events. They get the event first (so the app can react), then this notice.
+function revokeSubscriptions(boardId: string, shouldDrop: (ws: Client) => boolean, reason: string) {
+  const subscribers = boardSubscribers.get(boardId);
+  if (!subscribers) return;
+  for (const ws of [...subscribers]) {
+    if (!shouldDrop(ws)) continue;
+    removeSubscription(ws, boardId);
+    send(ws, { type: 'unsubscribed', boardId, reason });
+  }
+}
+
+function handleBoardEvent(event: BoardEvent) {
+  broadcastToBoard(event);
+  if (event.name === 'board.deleted') {
+    revokeSubscriptions(event.boardId, () => true, 'board_deleted');
+  } else if (event.name === 'member.removed') {
+    const removedUserId = event.data.userId;
+    revokeSubscriptions(event.boardId, (ws) => ws.userId === removedUserId, 'removed_from_board');
+  }
 }
 
 export function attachRealtime(server: Server) {
@@ -209,7 +242,13 @@ export function attachRealtime(server: Server) {
       ws.ping();
     }
   }, HEARTBEAT_INTERVAL_MS);
-  wss.on('close', () => clearInterval(heartbeat));
+  // Events from every API instance arrive here via Redis pub/sub.
+  const subscriber = startBoardEventSubscriber(handleBoardEvent);
+
+  wss.on('close', () => {
+    clearInterval(heartbeat);
+    subscriber.disconnect();
+  });
 
   return wss;
 }

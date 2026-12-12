@@ -9,6 +9,7 @@ import {
   invalidateBoardTasks,
   TASKS_CACHE_TTL_SECONDS,
 } from "../cache.js";
+import { publishBoardEvent } from "../realtime/events.js";
 
 export const tasksRouter = Router({ mergeParams: true });
 
@@ -92,6 +93,8 @@ tasksRouter.post("/", async (req, res) => {
     [boardId, title, description ?? null, assigneeId ?? null, dueDate ?? null],
   );
   await invalidateBoardTasks(boardId); // CACHE: the board's lists just changed
+  // REALTIME: after the cache is cleared, so a client that refetches gets fresh data.
+  publishBoardEvent(boardId, "task.created", { task: rows[0] }, res.locals.userId);
   res.status(201).json(rows[0]);
 });
 
@@ -210,6 +213,7 @@ tasksRouter.patch("/:taskId", async (req, res) => {
     return;
   }
   await invalidateBoardTasks(boardId); // CACHE
+  publishBoardEvent(boardId, "task.updated", { task: rows[0] }, res.locals.userId);
   res.json(rows[0]);
 });
 
@@ -228,5 +232,11 @@ tasksRouter.delete("/:taskId", requireRole("owner", "admin"), async (req, res) =
     return;
   }
   await invalidateBoardTasks(params.data.boardId); // CACHE
+  publishBoardEvent(
+    params.data.boardId,
+    "task.deleted",
+    { taskId: params.data.taskId },
+    res.locals.userId,
+  );
   res.status(204).end();
 });
