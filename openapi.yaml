@@ -28,6 +28,8 @@ tags:
     description: Chores on a board
   - name: Invites
     description: Invite links for joining a board
+  - name: Presence
+    description: Who is viewing a board right now
 
 paths:
   /health:
@@ -487,6 +489,32 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /boards/{boardId}/presence:
+    parameters:
+      - $ref: "#/components/parameters/BoardId"
+    get:
+      tags: [Presence]
+      operationId: getPresence
+      summary: Who is viewing the board right now (any member)
+      description: >
+        Users with a live WebSocket subscribed to this board, across every API
+        instance (stored in Redis, entries expire 90s after the last heartbeat).
+        Live changes arrive over the WebSocket as `presence.changed` events.
+      responses:
+        "200":
+          description: User ids of members viewing the board
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Presence" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503":
+          description: Presence is temporarily unavailable (Redis is down)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /invites/accept:
     post:
       tags: [Invites]
@@ -703,6 +731,15 @@ components:
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/Role" }
         joinedAt: { type: string, format: date-time }
+
+    Presence:
+      type: object
+      required: [online]
+      properties:
+        online:
+          type: array
+          description: Distinct user ids (not membership ids), sorted
+          items: { type: string, format: uuid }
 
     MemberListItem:
       type: object

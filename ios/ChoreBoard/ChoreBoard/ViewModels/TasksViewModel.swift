@@ -16,6 +16,9 @@ final class TasksViewModel {
     private(set) var board: Board
     private(set) var tasks: [BoardTask] = []
     private(set) var members: [Member] = []
+    /// User ids viewing this board right now (from presence.changed events).
+    private(set) var onlineUserIds: Set<UUID> = []
+    @ObservationIgnored private var presenceUpdatedAt: Date?
     private(set) var state: State = .loading
     /// True when the server can't be reached and the tasks are the saved copy.
     private(set) var isOffline = false
@@ -90,7 +93,14 @@ final class TasksViewModel {
     /// Applies a change someone made, on this device or another one.
     /// Every case is idempotent, so the echo of our own change is harmless.
     func apply(_ event: BoardEvent) async {
-        guard event.boardId == board.id, state == .loaded else { return }
+        guard event.boardId == board.id else { return }
+        // Presence doesn't depend on the task list, and the first snapshot usually
+        // arrives while the list is still loading, so it's handled before the guard.
+        if case .presenceChanged(let online) = event.change {
+            applyPresence(online, at: event.occurredAt)
+            return
+        }
+        guard state == .loaded else { return }
         switch event.change {
         case .taskCreated(let task), .taskUpdated(let task):
             applyServerVersion(task)
@@ -112,7 +122,7 @@ final class TasksViewModel {
             tasks = tasks.map { $0.assigneeId == memberId ? $0.unassigned() : $0 }
         case .boardUpdated(let details):
             board = board.applying(details)
-        case .boardDeleted, .unknown:
+        case .presenceChanged, .boardDeleted, .unknown:
             return   // board.deleted is followed by .revoked; unknown events are skipped
         }
         markOnline()
@@ -129,6 +139,21 @@ final class TasksViewModel {
         }
     }
 
+    /// Everyone viewing the board except you, by name, once the member list knows them.
+    func viewers(excluding myUserId: UUID?) -> [Member] {
+        members
+            .filter { onlineUserIds.contains($0.userId) && $0.userId != myUserId }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Snapshots can arrive out of order (they're published from different servers),
+    /// so an older one never replaces a newer one.
+    private func applyPresence(_ online: [UUID], at time: Date) {
+        if let presenceUpdatedAt, time < presenceUpdatedAt { return }
+        presenceUpdatedAt = time
+        onlineUserIds = Set(online)
+    }
+
     private func becameUnavailable(_ reason: String) {
         let message = switch reason {
         case "board_deleted": "This board was deleted."
@@ -137,6 +162,7 @@ final class TasksViewModel {
         }
         tasks = []
         members = []
+        onlineUserIds = []
         isOffline = false
         state = .unavailable(message)
         cache?.removeBoard(board.id)

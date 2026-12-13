@@ -18,6 +18,7 @@ export const boardEventNames = [
   'member.removed',
   'board.updated',
   'board.deleted',
+  'presence.changed',
 ] as const;
 export type BoardEventName = (typeof boardEventNames)[number];
 

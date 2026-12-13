@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BoardDetailView: View {
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
+    @Environment(AuthSession.self) private var session: AuthSession?
     @State private var viewModel: TasksViewModel
     @State private var sheet: TaskSheet?
     @State private var showInvite = false
@@ -107,6 +108,12 @@ struct BoardDetailView: View {
                         LabeledContent("Live updates") {
                             LiveStatus(state: realtime.connectionState)
                         }
+                        // Only while connected: when offline we don't know who's here.
+                        if realtime.connectionState == .connected {
+                            LabeledContent("Here now") {
+                                Text(hereNow)
+                            }
+                        }
                     }
                 }
 
@@ -135,6 +142,12 @@ struct BoardDetailView: View {
             }
             .refreshable { await viewModel.load() }
         }
+    }
+
+    /// "Just you", "Sam", "Alex and Sam", "Alex, Jo and Sam".
+    private var hereNow: String {
+        let others = viewModel.viewers(excluding: session?.currentUser?.id).map(\.name)
+        return others.isEmpty ? "Just you" : others.formatted(.list(type: .and))
     }
 
     private func row(for task: BoardTask) -> some View {
@@ -196,8 +209,14 @@ private struct LiveStatus: View {
     var body: some View {
         switch state {
         case .connected:
-            Label("On", systemImage: "circle.fill")
-                .foregroundStyle(.green)
+            // Not a Label: a Label moves the list separator to its title and makes the row tall.
+            HStack(spacing: 6) {
+                Image(systemName: "circle.fill")
+                    .font(.system(size: 8))
+                    .accessibilityHidden(true)
+                Text("On")
+            }
+            .foregroundStyle(.green)
         case .connecting:
             Text("Connecting…").foregroundStyle(.secondary)
         case .waitingToRetry:
