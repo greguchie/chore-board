@@ -29,11 +29,15 @@ type Auth = { userId: string; expiresAt: number };
 // boardId -> open connections on THIS instance subscribed to it.
 const boardSubscribers = new Map<string, Set<Client>>();
 
+// Board ids are map keys and Postgres/events use lowercase, but some clients
+// (Swift's UUID.uuidString) send uppercase. Normalize so both match.
+const boardId = z.uuid().transform((id) => id.toLowerCase());
+
 // Every message from a client must match one of these shapes.
 const clientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ping') }),
-  z.object({ type: z.literal('subscribe'), boardId: z.uuid() }),
-  z.object({ type: z.literal('unsubscribe'), boardId: z.uuid() }),
+  z.object({ type: z.literal('subscribe'), boardId }),
+  z.object({ type: z.literal('unsubscribe'), boardId }),
 ]);
 
 function send(ws: WebSocket, message: Record<string, unknown>) {

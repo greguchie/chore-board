@@ -41,7 +41,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 - `npm run postman:build`, then `npm run test:api` (Newman; the API must be running via `dev:test`)
 - `npm run audit:prod`: prod dependency audit
 - `brew services list`: Postgres and Redis must both be `started`
-- iOS: `xcodebuild test -project ios/ChoreBoard/ChoreBoard.xcodeproj -scheme ChoreBoard -destination 'platform=iOS Simulator,name=<an available iPhone>'` (check `xcrun simctl list devices available`)
+- iOS: `xcodebuild test -project ios/ChoreBoard/ChoreBoard.xcodeproj -scheme ChoreBoard -destination 'platform=iOS Simulator,name=<an available iPhone>'` (the test target needs iOS 26.x; check `xcrun simctl list devices available`)
 - Test users exist (for example `ios.test@example.com`). Ask Greg for the passwords, or create fresh test users through `POST /users` / signup.
 
 ## Progress so far
@@ -55,11 +55,10 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
   - Step 2: Redis + `/health` checks Postgres and Redis, returning 503 "degraded" when either is down (PR #35)
   - Step 3: Redis cache-aside for task lists, X-Cache header, fails open (PR #36)
   - Step 4: authenticated WebSocket server: token checked on upgrade, close code 4001 at expiry, subscribe/unsubscribe with membership check, heartbeat (PR #37, main at `23dd7bf`)
-  - **Step 5: NEXT.** Live board events via Redis pub/sub, on branch `feature/realtime-events`, PR #38 (ticket `CB-4.5`):
-    - 5a: `src/realtime/events.ts` with one channel `chore-board:board-events:v1`; `publishBoardEvent(boardId, name, data, actorId)` is fire-and-forget and never throws; `startBoardEventSubscriber(onEvent)` uses a separate ioredis connection (offline queue ON, `maxRetriesPerRequest: null`) and validates incoming events with zod. In `src/realtime/server.ts`, `broadcastToBoard` sends `{type:'event', ...event}` to that board's local subscribers; disconnect the subscriber on `wss` close. Add `scripts/ws-listen.mjs` (TOKEN, BOARD_ID env vars) for manual testing. Verify with `redis-cli PUBLISH`: right board gets it, other boards don't, junk is ignored, and it survives a Redis restart.
-    - 5b: publish `task.created/updated/deleted` from `src/routes/tasks.ts` after a successful write.
-    - 5c: publish member and board events; when a member is removed or a board is deleted, drop that board from the affected sockets' subscriptions.
-  - Remaining in Phase 4: iOS WebSocket client (reconnect with a fresh token on 4001, apply events to the view models and cache), online presence in Redis, APNs push for assignees with deep-link taps (simulator `.apns` files), and in Step 11 the OpenAPI update for `/health` plus real-time docs. Then `docs/phase-4-summary.md`.
+  - Step 5: live board events via Redis pub/sub (PR #38, main at `cbfdec5`): channel `chore-board:board-events:v1`, envelope `{id, boardId, name, data, actorId, occurredAt}`; task/member/board events published after writes; removed members and deleted boards get `{type:'unsubscribed', reason}`. `scripts/ws-listen.mjs` for manual tests.
+  - Step 6: iOS WebSocket client (PR #39): `RealtimeClient` (one shared socket, `updates(for:)` AsyncStream per board screen, 4001/401 -> refresh token and reconnect at once, other drops -> backoff 1-30s with jitter, client pings every 25s, disconnects in background, `.resync` reload after reconnect, `.revoked` on removal/deletion). `TasksViewModel.apply` merges events idempotently (newer `updatedAt` wins, so echoes are harmless) and saves to the SwiftData cache. Server lowercases subscribe board ids (Swift's `uuidString` is uppercase). Unit tests need an iOS 26.x simulator (e.g. iPhone 17 Pro); 100 tests.
+  - **Step 7: NEXT.** Online presence in Redis.
+  - Remaining in Phase 4: APNs push for assignees with deep-link taps (simulator `.apns` files), and in Step 11 the OpenAPI update for `/health` plus real-time docs. Then `docs/phase-4-summary.md`.
 - Phases 5–7: see the plan in the claude.ai project (StoreKit 2 + entitlements + Firebase; Docker, CI/CD, AWS deploy, iOS build workflow; tests, README with architecture diagram, design-decisions doc, demo recording).
 
 ## Deferred

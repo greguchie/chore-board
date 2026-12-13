@@ -4,6 +4,7 @@ struct BoardsListView: View {
     @Environment(AuthSession.self) private var session
     @Environment(AppRouter.self) private var router
     @Environment(DeepLinkHandler.self) private var deepLinks
+    @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
     @State private var viewModel: BoardsViewModel
     @State private var sheet: BoardSheet?
     @State private var boardToDelete: Board?
@@ -74,6 +75,10 @@ struct BoardsListView: View {
             // A board joined from an invite link appears in the list right away.
             .onChange(of: deepLinks.lastJoinedBoard) { _, board in
                 if let board { viewModel.upsert(board) }
+            }
+            // A board deleted, or that you were removed from, while it was open.
+            .onChange(of: realtime?.lastRevokedBoardId) { _, boardId in
+                if let boardId { viewModel.remove(boardId: boardId) }
             }
     }
 
