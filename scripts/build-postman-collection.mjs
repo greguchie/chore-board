@@ -252,6 +252,15 @@ pm.expect(e.ownedBoards).to.eql(3); pm.expect(e.canCreateBoard).to.eql(false);`)
       tests: [status(200), check("can create again", "pm.expect(pm.response.json().canCreateBoard).to.eql(true);")],
     }),
     req("Plans need login", "GET", "/entitlements", { tests: [status(401)] }),
+    req("A made-up purchase is refused", "POST", "/subscriptions", {
+      as: "memberToken",
+      body: { signedTransaction: "eyJhbGciOiJFUzI1NiJ9.e30.c2ln" },
+      tests: [status(400), check("invalid_transaction", 'pm.expect(pm.response.json().code).to.eql("invalid_transaction");')],
+    }),
+    req("Recording a purchase needs login", "POST", "/subscriptions", {
+      body: { signedTransaction: "x" },
+      tests: [status(401)],
+    }),
   ]),
 
   folder("5. Boards", [

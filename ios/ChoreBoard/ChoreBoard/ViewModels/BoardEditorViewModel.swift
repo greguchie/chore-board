@@ -9,6 +9,8 @@ final class BoardEditorViewModel {
     private(set) var isSaving = false
     private(set) var errorMessage: String?
     private(set) var hasTriedSaving = false
+    /// The plan's board limit stopped the save: offer Premium.
+    private(set) var needsUpgrade = false
 
     let existing: Board?
     private let service: any BoardsProviding
@@ -33,6 +35,7 @@ final class BoardEditorViewModel {
 
         isSaving = true
         errorMessage = nil
+        needsUpgrade = false
         defer { isSaving = false }
 
         let draft = BoardDraft(name: Validation.trimmed(name), description: descriptionToSend)
@@ -42,6 +45,10 @@ final class BoardEditorViewModel {
             }
             return try await service.create(draft)
         } catch is CancellationError {
+            return nil
+        } catch APIError.planLimit(let message) {
+            errorMessage = message
+            needsUpgrade = true
             return nil
         } catch {
             errorMessage = error.localizedDescription

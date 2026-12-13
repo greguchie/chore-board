@@ -4,6 +4,7 @@ struct BoardEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var viewModel: BoardEditorViewModel
     @FocusState private var nameFocused: Bool
+    @State private var showPaywall = false
     private let onSaved: (Board) -> Void
 
     init(service: any BoardsProviding, existing: Board?, onSaved: @escaping (Board) -> Void) {
@@ -35,8 +36,12 @@ struct BoardEditorView: View {
 
                 if let message = viewModel.errorMessage {
                     Section {
-                        Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                        Label(message, systemImage: viewModel.needsUpgrade ? "lock.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(viewModel.needsUpgrade ? Color.primary : Color.red)
+                        if viewModel.needsUpgrade {
+                            Button("See Premium") { showPaywall = true }
+                                .bold()
+                        }
                     }
                 }
             }
@@ -57,6 +62,7 @@ struct BoardEditorView: View {
                 }
             }
             .interactiveDismissDisabled(viewModel.isSaving)
+            .sheet(isPresented: $showPaywall) { PaywallView() }
             .onAppear { nameFocused = viewModel.existing == nil }
         }
     }

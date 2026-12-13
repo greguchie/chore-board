@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PushCoordinator.self) private var push: PushCoordinator?
+    @Environment(PlanStore.self) private var plan: PlanStore?
     @State private var router: AppRouter
     @State private var deepLinks: DeepLinkHandler
     private let cache: any OfflineCaching
@@ -69,6 +70,15 @@ struct RootView: View {
         .task(id: session.isLoggedIn) {
             if session.isLoggedIn { await push?.userDidLogIn() }
         }
+        // The plan, and any purchase that wasn't delivered to the server yet.
+        .task(id: session.isLoggedIn) {
+            if session.isLoggedIn {
+                await plan?.activate()
+            } else {
+                plan?.reset()
+            }
+        }
+        .task { plan?.startListening() }
         // A tapped notification: open its board/task (ignored if nobody is logged in).
         .onChange(of: push?.pendingLink, initial: true) { _, link in
             guard let link else { return }

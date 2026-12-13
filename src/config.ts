@@ -30,6 +30,11 @@ const envSchema = z.object({
   APNS_TEAM_ID: z.string().optional(),
   // The .p8 key's contents (PEM). In a .env file, write the line breaks as \n.
   APNS_PRIVATE_KEY: z.string().optional(),
+  // In-app purchases. The bundle id every signed transaction must carry.
+  APPSTORE_BUNDLE_ID: z.string().default("com.greguchie.ChoreBoard"),
+  // Development only: base64 DER certificates that Xcode's StoreKit testing signs
+  // transactions with (comma-separated; each Mac/simulator may have its own).
+  APPSTORE_XCODE_CERTS: z.string().optional(),
 }).superRefine((env, ctx) => {
   if (env.PUSH_DRIVER === "apns") {
     for (const key of ["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY"] as const) {
@@ -38,6 +43,10 @@ const envSchema = z.object({
   }
   if (env.PUSH_DRIVER === "simulator" && env.NODE_ENV === "production") {
     ctx.addIssue({ code: "custom", path: ["PUSH_DRIVER"], message: "simulator is for development only" });
+  }
+  if (env.APPSTORE_XCODE_CERTS && env.NODE_ENV === "production") {
+    // Anyone can make Xcode sign a "purchase"; trusting that in production would give Premium away.
+    ctx.addIssue({ code: "custom", path: ["APPSTORE_XCODE_CERTS"], message: "Xcode test purchases are for development only" });
   }
 });
 

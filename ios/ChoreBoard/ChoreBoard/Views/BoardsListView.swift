@@ -6,6 +6,8 @@ struct BoardsListView: View {
     @Environment(DeepLinkHandler.self) private var deepLinks
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
     @Environment(PushCoordinator.self) private var push: PushCoordinator?
+    @Environment(PlanStore.self) private var plan: PlanStore?
+    @State private var showPaywall = false
     @State private var viewModel: BoardsViewModel
     @State private var sheet: BoardSheet?
     @State private var boardToDelete: Board?
@@ -35,7 +37,7 @@ struct BoardsListView: View {
                     accountMenu
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { sheet = .create } label: {
+                    Button(action: newBoard) {
                         Label("New board", systemImage: "plus")
                     }
                 }
@@ -46,6 +48,11 @@ struct BoardsListView: View {
                     // A brand-new board opens once the sheet has finished closing.
                     if sheet.board == nil { boardToOpen = saved.id }
                 }
+            }
+            .sheet(isPresented: $showPaywall) { PaywallView() }
+            // Owned-board count changed (created, deleted, removed live): update the plan.
+            .onChange(of: viewModel.boards.count) {
+                Task { await plan?.refresh() }
             }
             .confirmationDialog(
                 "Delete \(boardToDelete?.name ?? "board")?",
@@ -138,7 +145,7 @@ struct BoardsListView: View {
                     } description: {
                         Text("Create a board for your home, flat or team, then invite people to share chores.")
                     } actions: {
-                        Button("Create a board") { sheet = .create }
+                        Button("Create a board", action: newBoard)
                             .buttonStyle(.borderedProminent)
                     }
                     .listRowBackground(Color.clear)
@@ -171,6 +178,15 @@ struct BoardsListView: View {
                     Text(user.displayName)
                 }
             }
+            if let plan {
+                Section {
+                    if plan.isPremium {
+                        Label("Premium", systemImage: "checkmark.seal.fill")
+                    } else {
+                        Button("Upgrade to Premium", systemImage: "sparkles") { showPaywall = true }
+                    }
+                }
+            }
             Button("Log out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 Task {
                     await push?.userWillLogOut()   // while the access token still works
@@ -179,6 +195,17 @@ struct BoardsListView: View {
             }
         } label: {
             Label("Account", systemImage: "person.crop.circle")
+        }
+    }
+}
+
+extension BoardsListView {
+    /// At the plan's limit, offer Premium instead of an editor that can't save.
+    private func newBoard() {
+        if plan?.canCreateBoard == false {
+            showPaywall = true
+        } else {
+            sheet = .create
         }
     }
 }
