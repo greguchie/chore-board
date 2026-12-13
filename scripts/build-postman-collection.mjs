@@ -210,6 +210,50 @@ const folders = [
     }),
   ]),
 
+  folder("4c. Plans", [
+    req("New accounts are on the Free plan", "GET", "/entitlements", {
+      as: "memberToken",
+      tests: [
+        status(200),
+        check("free plan, limit 3, no boards yet", `const e = pm.response.json();
+pm.expect(e.plan).to.eql("free"); pm.expect(e.boardLimit).to.eql(3);
+pm.expect(e.ownedBoards).to.eql(0); pm.expect(e.canCreateBoard).to.eql(true);`),
+      ],
+    }),
+    ...[1, 2, 3].map((n) =>
+      req(`Free plan board ${n} of 3`, "POST", "/boards", {
+        as: "memberToken",
+        body: { name: `Plan board ${n} {{runId}}` },
+        tests: [status(201), save(`planBoard${n}`, "pm.response.json().id")],
+      }),
+    ),
+    req("A 4th board is refused with board_limit_reached", "POST", "/boards", {
+      as: "memberToken",
+      body: { name: "One too many {{runId}}" },
+      tests: [
+        status(403),
+        check("machine-readable code", `const b = pm.response.json();
+pm.expect(b.code).to.eql("board_limit_reached"); pm.expect(b.boardLimit).to.eql(3);`),
+      ],
+    }),
+    req("Entitlements show the limit is reached", "GET", "/entitlements", {
+      as: "memberToken",
+      tests: [status(200), check("3 owned, can't create", `const e = pm.response.json();
+pm.expect(e.ownedBoards).to.eql(3); pm.expect(e.canCreateBoard).to.eql(false);`)],
+    }),
+    ...[1, 2, 3].map((n) =>
+      req(`Clean up plan board ${n}`, "DELETE", `/boards/{{planBoard${n}}}`, {
+        as: "memberToken",
+        tests: [status(204)],
+      }),
+    ),
+    req("Deleting boards frees the slots", "GET", "/entitlements", {
+      as: "memberToken",
+      tests: [status(200), check("can create again", "pm.expect(pm.response.json().canCreateBoard).to.eql(true);")],
+    }),
+    req("Plans need login", "GET", "/entitlements", { tests: [status(401)] }),
+  ]),
+
   folder("5. Boards", [
     req("Create board (injected ownerId and id are ignored)", "POST", "/boards", {
       as: "ownerToken",

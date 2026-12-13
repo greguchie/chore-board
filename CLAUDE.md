@@ -61,7 +61,13 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
   - Step 8: push notifications for assignees (PR #41). `device_tokens` table; `POST /devices` (hex APNs token for sandbox/production, `simulator-<uuid>` stand-in for the Simulator, refused in production) and `DELETE /devices/:token` (own only). `src/push/`: `PUSH_DRIVER` = log (default) | simulator (`xcrun simctl push booted`) | apns (HTTP/2 + ES256 provider JWT from a .p8 key, cached 50 min; 410/BadDeviceToken tokens are deleted). Notifies on create-with-assignee or assignee change, never for self-assignment. Payload carries `choreboard://board/<id>/task/<id>`. iOS: `PushCoordinator` (permission after login, register, unregister before logout, taps only follow board/task links, never invites), thin `AppDelegate`, `Route.task` opens the task editor. Sample `.apns` in `ios/push-samples/`. 117 iOS tests; Newman 87/154.
   - Step 9: docs (PR #42). OpenAPI 2.2.0: `Health` schema with 200/503, `/ws` handshake (101/401) and `WsClientMessage` / `WsServerMessage` / `WsBoardEvent` schemas (`.redocly.lint-ignore.yaml` accepts the 2 WebSocket-only lint findings, with reasons). `docs/realtime.md`: architecture diagram, handshake, close codes, message and event tables, at-most-once delivery and how clients cope, presence, heartbeats. Live server output validated against the schemas.
   - Step 10: `docs/phase-4-summary.md` (PR #43).
-- **Phase 5: NEXT.** StoreKit 2 + backend entitlement check + Firebase (see the plan in the claude.ai project).
+- **Phase 5, payments and analytics: in progress.** Step list below is Claude's proposal (Greg's claude.ai plan wins if it differs).
+  - Step 1: backend entitlements (PR #44). `subscriptions` table (one row per App Store original transaction: product, environment Production/Sandbox/Xcode, `expires_at`, `revoked_at`). `src/entitlements`: Free owns up to 3 boards (joined boards don't count), Premium unlimited; active = not revoked and not expired. `GET /entitlements`; `POST /boards` returns 403 `{code: "board_limit_reached", boardLimit}` at the limit, with a per-user row lock (`SELECT … FOR UPDATE`) so parallel creates can't overshoot. Downgrades never delete boards. OpenAPI 2.3.0; Newman 98/169.
+  - **Step 2: NEXT.** StoreKit configuration file + iOS paywall and purchase flow (StoreKit 2), shown on `board_limit_reached`.
+  - Step 3: server-side verification of StoreKit 2 signed transactions (JWS) → `subscriptions`.
+  - Step 4: renewals, refunds and restore: App Store Server Notifications v2 endpoint (tested with signed test payloads).
+  - Step 5: Firebase Crashlytics + Analytics (needs Greg to create the Firebase project).
+  - Then `docs/phase-5-summary.md`.
 - Phases 5–7 (Phase 5 is next): see the plan in the claude.ai project (StoreKit 2 + entitlements + Firebase; Docker, CI/CD, AWS deploy, iOS build workflow; tests, README with architecture diagram, design-decisions doc, demo recording).
 
 ## Deferred
