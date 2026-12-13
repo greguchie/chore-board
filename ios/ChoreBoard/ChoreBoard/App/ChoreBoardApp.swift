@@ -5,6 +5,7 @@ struct ChoreBoardApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var session: AuthSession
     @State private var realtime: RealtimeClient
+    @State private var plan = PlanStore(service: APIPlanService(api: .shared))
     private let cache: SwiftDataCache
 
     init() {
@@ -21,6 +22,7 @@ struct ChoreBoardApp: App {
                 .environment(session)
                 .environment(realtime)
                 .environment(appDelegate.push)
+                .environment(plan)
         }
     }
 }

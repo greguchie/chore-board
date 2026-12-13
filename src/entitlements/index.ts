@@ -55,3 +55,9 @@ export function boardLimitError(limit: number) {
     boardLimit: limit,
   };
 }
+
+// The App Store products that grant Premium (one subscription group).
+export const PREMIUM_PRODUCT_IDS: readonly string[] = [
+  "com.greguchie.ChoreBoard.premium.monthly",
+  "com.greguchie.ChoreBoard.premium.yearly",
+];

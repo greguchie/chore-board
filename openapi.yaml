@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Chore Board API
-  version: 2.3.0
+  version: 2.4.0
   description: >
     REST API for chore-board: users, boards, board members and tasks.
     Most endpoints need a bearer access token from POST /auth/login.
@@ -593,6 +593,50 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Entitlements" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /subscriptions:
+    post:
+      tags: [Plans]
+      operationId: submitTransaction
+      summary: Record an App Store purchase (StoreKit 2 signed transaction)
+      description: >
+        The app sends every StoreKit 2 transaction it receives (purchase,
+        renewal, refund) as the JWS from `jwsRepresentation`, and finishes it
+        only after this succeeds. The server checks the signature and
+        certificate chain itself; a transaction is only accepted for the account
+        in its `appAccountToken`, which the app sets to the user's id.
+        Re-sending is safe: older transactions never shorten a subscription,
+        and a refund can't be undone by replaying the transaction from before it.
+        Currently only Xcode-signed test purchases are trusted (development);
+        App Store and Sandbox purchases need the paid developer account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signedTransaction]
+              properties:
+                signedTransaction: { type: string, maxLength: 9000, description: StoreKit 2 JWS }
+      responses:
+        "200":
+          description: Recorded; your plan now
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlements" }
+        "400":
+          description: >
+            Not verifiable (`code: invalid_transaction`) or not a Premium
+            subscription (`code: unknown_product`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: "Bought by another account (`code: transaction_account_mismatch`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /devices:
     post:
