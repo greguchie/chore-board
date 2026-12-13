@@ -175,6 +175,14 @@ struct BoardEventDecodingTests {
         #expect(event.change == .unknown("task.archived"))
     }
 
+    @Test func decodesPresenceSnapshot() throws {
+        let sam = UUID(), alex = UUID()
+        let message = try decode(eventJSON("presence.changed", boardId: UUID(),
+            data: #"{"online":["\#(sam.uuidString.lowercased())","\#(alex.uuidString.lowercased())"]}"#))
+        guard case .event(let event) = message else { Issue.record("Expected an event"); return }
+        #expect(event.change == .presenceChanged(online: [sam, alex]))
+    }
+
     @Test func decodesServerUnsubscribeWithReason() throws {
         let boardId = UUID()
         let message = try decode(#"{"type":"unsubscribed","boardId":"\#(boardId.uuidString.lowercased())","reason":"board_deleted"}"#)
@@ -442,6 +450,47 @@ struct LiveTasksTests {
         #expect(viewModel.tasks.isEmpty)
         #expect(cache.cachedContents(boardId: board.id) == nil)
         #expect(cache.cachedBoards()?.value.isEmpty == true)
+    }
+
+    private func presence(_ users: [UUID], boardId: UUID, at time: Date = .now) -> RealtimeUpdate {
+        .event(BoardEvent(boardId: boardId, occurredAt: time, change: .presenceChanged(online: users)))
+    }
+
+    @Test func presenceShowsOtherViewersByNameButNotMe() async {
+        let me = Member.sample(name: "Greg"), sam = Member.sample(name: "Sam"), alex = Member.sample(name: "Alex")
+        let (viewModel, _) = await loadedViewModel(members: [me, sam, alex])
+        await viewModel.apply(presence([me.userId, sam.userId, alex.userId], boardId: viewModel.board.id))
+        #expect(viewModel.viewers(excluding: me.userId).map(\.name) == ["Alex", "Sam"])
+
+        await viewModel.apply(presence([me.userId], boardId: viewModel.board.id))
+        #expect(viewModel.viewers(excluding: me.userId).isEmpty)
+    }
+
+    @Test func presenceArrivingWhileLoadingIsKept() async {
+        let sam = Member.sample(name: "Sam")
+        let service = FakeTasksService()
+        service.members = [sam]
+        let viewModel = TasksViewModel(board: .sample(), service: service)   // still .loading
+        await viewModel.apply(presence([sam.userId], boardId: viewModel.board.id))
+        await viewModel.load()
+        #expect(viewModel.viewers(excluding: nil).map(\.name) == ["Sam"])
+    }
+
+    @Test func olderPresenceSnapshotIsIgnored() async {
+        let sam = Member.sample(name: "Sam")
+        let (viewModel, _) = await loadedViewModel(members: [sam])
+        let now = Date.now
+        await viewModel.apply(presence([sam.userId], boardId: viewModel.board.id, at: now))
+        await viewModel.apply(presence([], boardId: viewModel.board.id, at: now - 5))   // late, stale
+        #expect(viewModel.onlineUserIds == [sam.userId])
+    }
+
+    @Test func revokedBoardClearsPresence() async {
+        let sam = Member.sample(name: "Sam")
+        let (viewModel, _) = await loadedViewModel(members: [sam])
+        await viewModel.apply(presence([sam.userId], boardId: viewModel.board.id))
+        await viewModel.apply(.revoked(reason: "removed_from_board"))
+        #expect(viewModel.onlineUserIds.isEmpty)
     }
 
     @Test func liveChangesAreSavedToTheCache() async {

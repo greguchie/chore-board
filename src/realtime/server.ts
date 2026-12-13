@@ -8,6 +8,7 @@ import { pool } from '../db.js';
 import { logger } from '../logger.js';
 import { verifyAccessToken } from '../tokens.js';
 import { startBoardEventSubscriber, type BoardEvent } from './events.js';
+import { clearBoard, joinBoard, leaveBoard, refreshPresence, type PresenceEntry } from './presence.js';
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const MAX_MESSAGE_BYTES = 16 * 1024;
@@ -108,13 +109,20 @@ function revokeSubscriptions(boardId: string, shouldDrop: (ws: Client) => boolea
     if (!shouldDrop(ws)) continue;
     removeSubscription(ws, boardId);
     send(ws, { type: 'unsubscribed', boardId, reason });
+    // A removed member stops counting as "here". (A deleted board is cleared in one go.)
+    if (reason !== 'board_deleted') leaveBoard(presenceOf(ws, boardId));
   }
+}
+
+function presenceOf(ws: Client, boardId: string): PresenceEntry {
+  return { boardId, userId: ws.userId, connectionId: ws.connectionId };
 }
 
 function handleBoardEvent(event: BoardEvent) {
   broadcastToBoard(event);
   if (event.name === 'board.deleted') {
     revokeSubscriptions(event.boardId, () => true, 'board_deleted');
+    clearBoard(event.boardId);
   } else if (event.name === 'member.removed') {
     const removedUserId = event.data.userId;
     revokeSubscriptions(event.boardId, (ws) => ws.userId === removedUserId, 'removed_from_board');
@@ -214,10 +222,13 @@ export function attachRealtime(server: Server) {
           addSubscription(ws, msg.boardId);
           log.info({ boardId: msg.boardId }, 'Subscribed to board');
           send(ws, { type: 'subscribed', boardId: msg.boardId });
+          // After 'subscribed', so this socket also receives the presence snapshot.
+          joinBoard(presenceOf(ws, msg.boardId));
           return;
         }
 
         case 'unsubscribe':
+          if (ws.boards.has(msg.boardId)) leaveBoard(presenceOf(ws, msg.boardId));
           removeSubscription(ws, msg.boardId);
           send(ws, { type: 'unsubscribed', boardId: msg.boardId });
           return;
@@ -226,7 +237,10 @@ export function attachRealtime(server: Server) {
 
     ws.on('close', (code) => {
       clearTimeout(ws.expiryTimer);
-      for (const boardId of [...ws.boards]) removeSubscription(ws, boardId);
+      for (const boardId of [...ws.boards]) {
+        removeSubscription(ws, boardId);
+        leaveBoard(presenceOf(ws, boardId));
+      }
       log.info({ code, clients: wss.clients.size }, 'WebSocket disconnected');
     });
 
@@ -245,6 +259,14 @@ export function attachRealtime(server: Server) {
       ws.isAlive = false;
       ws.ping();
     }
+    // Keep live connections "present" in Redis (entries expire after 90s otherwise).
+    const live: PresenceEntry[] = [];
+    for (const socket of wss.clients) {
+      const ws = socket as Client;
+      if (ws.readyState !== ws.OPEN) continue;
+      for (const boardId of ws.boards) live.push(presenceOf(ws, boardId));
+    }
+    refreshPresence(live);
   }, HEARTBEAT_INTERVAL_MS);
   // Events from every API instance arrive here via Redis pub/sub.
   const subscriber = startBoardEventSubscriber(handleBoardEvent);

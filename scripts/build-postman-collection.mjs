@@ -247,6 +247,10 @@ const folders = [
         save("ownerMembershipId", 'pm.response.json().find((m) => m.role === "owner").id'),
       ],
     }),
+    req("Any member can see who's viewing the board", "GET", `${BOARD}/presence`, {
+      as: "memberToken",
+      tests: [status(200), check("online is a list", "pm.expect(pm.response.json().online).to.be.an('array');")],
+    }),
     req("Member can't add members", "POST", `${BOARD}/members`, {
       as: "memberToken",
       body: { userId: "{{adminUserId}}" },
@@ -367,6 +371,10 @@ const folders = [
       tests: [status(204)],
     }),
     req("Removed member loses access", "GET", BOARD, {
+      as: "memberToken",
+      tests: [status(404), errorIs("Board not found")],
+    }),
+    req("Removed member can't see presence", "GET", `${BOARD}/presence`, {
       as: "memberToken",
       tests: [status(404), errorIs("Board not found")],
     }),

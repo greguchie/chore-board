@@ -23,6 +23,8 @@ nonisolated struct BoardEvent: Decodable, Equatable, Sendable {
         case memberRemoved(memberId: UUID, userId: UUID)
         case boardUpdated(BoardDetails)
         case boardDeleted
+        /// Full list of user ids viewing the board right now (a snapshot, not a diff).
+        case presenceChanged(online: [UUID])
         /// An event this version of the app doesn't know yet: ignored, not an error,
         /// so the server can add new events without breaking older apps.
         case unknown(String)
@@ -36,7 +38,7 @@ nonisolated struct BoardEvent: Decodable, Equatable, Sendable {
     let change: Change
 
     private enum CodingKeys: String, CodingKey { case id, boardId, actorId, occurredAt, name, data }
-    private enum DataKeys: String, CodingKey { case task, taskId, member, memberId, userId, board }
+    private enum DataKeys: String, CodingKey { case task, taskId, member, memberId, userId, board, online }
 
     init(id: UUID = UUID(), boardId: UUID, actorId: UUID? = nil, occurredAt: Date = .now, change: Change) {
         self.id = id
@@ -66,6 +68,7 @@ nonisolated struct BoardEvent: Decodable, Equatable, Sendable {
                                     userId: try data.decode(UUID.self, forKey: .userId))
         case "board.updated": change = .boardUpdated(try data.decode(BoardDetails.self, forKey: .board))
         case "board.deleted": change = .boardDeleted
+        case "presence.changed": change = .presenceChanged(online: try data.decode([UUID].self, forKey: .online))
         default: change = .unknown(name)
         }
     }
