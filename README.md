@@ -15,6 +15,12 @@ npm run dev
 - `npm run build` compiles TypeScript to `dist/`
 - `npm start` runs the compiled build
 
+## API docs
+
+- REST: [`openapi.yaml`](openapi.yaml), browsable at `http://localhost:3000/docs` in development
+- Real-time (WebSocket at `/ws`): [`docs/realtime.md`](docs/realtime.md)
+- Push notifications on the Simulator: [`ios/push-samples/`](ios/push-samples/README.md)
+
 ## Branching
 
 - `main` is always working and only changes through pull requests
