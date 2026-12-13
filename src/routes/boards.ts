@@ -3,6 +3,7 @@ import { z } from "zod";
 import { pool } from "../db.js";
 import { invalidateBoardTasks } from "../cache.js";
 import { publishBoardEvent } from "../realtime/events.js";
+import { boardLimitError, getEntitlements } from "../entitlements/index.js";
 
 export const boardsRouter = Router();
 
@@ -37,6 +38,7 @@ async function getRole(boardId: string, userId: string): Promise<string | null> 
 }
 
 // The logged-in user becomes the owner. No ownerId in the body.
+// Free accounts can own FREE_BOARD_LIMIT boards; Premium has no limit.
 boardsRouter.post("/", async (req, res) => {
   const parsed = createBoard.safeParse(req.body);
   if (!parsed.success) {
@@ -49,6 +51,15 @@ boardsRouter.post("/", async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
+    // Lock this user's row so two simultaneous requests can't both pass the
+    // limit check (each would count N-1 boards and create one: N+1 in total).
+    await client.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [ownerId]);
+    const entitlements = await getEntitlements(ownerId, client);
+    if (!entitlements.canCreateBoard) {
+      await client.query("ROLLBACK");
+      res.status(403).json(boardLimitError(entitlements.boardLimit!));
+      return;
+    }
     const { rows } = await client.query(
       `INSERT INTO boards AS b (name, description, owner_id)
        VALUES ($1, $2, $3) RETURNING ${columns}`,

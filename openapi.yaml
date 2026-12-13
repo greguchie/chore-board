@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Chore Board API
-  version: 2.2.0
+  version: 2.3.0
   description: >
     REST API for chore-board: users, boards, board members and tasks.
     Most endpoints need a bearer access token from POST /auth/login.
@@ -40,6 +40,8 @@ tags:
     description: Who is viewing a board right now
   - name: Devices
     description: Devices that receive your push notifications
+  - name: Plans
+    description: What your plan (Free or Premium) allows
 
 paths:
   /health:
@@ -268,6 +270,12 @@ paths:
       tags: [Boards]
       operationId: createBoard
       summary: Create a board (you become its owner)
+      description: >
+        The Free plan can own 3 boards; Premium has no limit. Boards you've
+        joined don't count. At the limit you get 403 with
+        `code: board_limit_reached`, so the app can offer an upgrade.
+        Going back to Free never deletes boards; you just can't create more
+        until you're under the limit.
       requestBody:
         required: true
         content:
@@ -281,6 +289,15 @@ paths:
               schema: { $ref: "#/components/schemas/Board" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Board limit for your plan reached
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: The free plan includes 3 boards. Upgrade to Premium for more.
+                code: board_limit_reached
+                boardLimit: 3
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
 
   /boards/{id}:
@@ -561,6 +578,22 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /entitlements:
+    get:
+      tags: [Plans]
+      operationId: getEntitlements
+      summary: Your plan and what it allows
+      description: >
+        Decided by the server from verified App Store purchases, never from
+        what the app reports. The server enforces the same limits on every write.
+      responses:
+        "200":
+          description: Your plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlements" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /devices:
     post:
       tags: [Devices]
@@ -706,6 +739,11 @@ components:
       required: [error]
       properties:
         error: { type: string, example: Invalid input }
+        code:
+          type: string
+          description: Machine-readable reason, on errors the app handles specially
+          example: board_limit_reached
+        boardLimit: { type: integer, description: "With code board_limit_reached" }
         details:
           type: array
           description: Validation problems (only on some 400 responses)
@@ -933,6 +971,28 @@ components:
           nullable: true
           description: User who made the change (null for system changes, e.g. a presence sweep)
         occurredAt: { type: string, format: date-time }
+
+    Entitlements:
+      type: object
+      required: [plan, boardLimit, ownedBoards, canCreateBoard, productId, expiresAt]
+      properties:
+        plan: { type: string, enum: [free, premium] }
+        boardLimit:
+          type: integer
+          nullable: true
+          description: How many boards you may own; null means no limit
+          example: 3
+        ownedBoards: { type: integer, example: 1 }
+        canCreateBoard: { type: boolean }
+        productId:
+          type: string
+          nullable: true
+          description: The active subscription's App Store product id
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the active subscription ends unless it renews
 
     RegisterDevice:
       type: object
