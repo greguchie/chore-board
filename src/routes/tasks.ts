@@ -10,6 +10,7 @@ import {
   TASKS_CACHE_TTL_SECONDS,
 } from "../cache.js";
 import { publishBoardEvent } from "../realtime/events.js";
+import { notifyTaskAssigned } from "../push/notifications.js";
 
 export const tasksRouter = Router({ mergeParams: true });
 
@@ -95,6 +96,11 @@ tasksRouter.post("/", async (req, res) => {
   await invalidateBoardTasks(boardId); // CACHE: the board's lists just changed
   // REALTIME: after the cache is cleared, so a client that refetches gets fresh data.
   publishBoardEvent(boardId, "task.created", { task: rows[0] }, res.locals.userId);
+  if (rows[0].assigneeId) {
+    // PUSH: tell the assignee (skipped if you assigned it to yourself).
+    notifyTaskAssigned({ boardId, taskId: rows[0].id, title: rows[0].title,
+                         assigneeMemberId: rows[0].assigneeId, actorUserId: res.locals.userId });
+  }
   res.status(201).json(rows[0]);
 });
 
@@ -202,19 +208,26 @@ tasksRouter.patch("/:taskId", async (req, res) => {
   }
   sets.push("updated_at = now()");
 
+  // old.assignee_id (PostgreSQL 18) is the value before this update, so we can
+  // tell whether the task got a NEW assignee without a second query.
   const { rows } = await pool.query(
     `UPDATE tasks AS t SET ${sets.join(", ")}
      WHERE t.id = $1 AND t.board_id = $2
-     RETURNING ${columns}`,
+     RETURNING ${columns}, old.assignee_id AS "previousAssigneeId"`,
     values,
   );
   if (rows.length === 0) {
     res.status(404).json({ error: "Task not found" });
     return;
   }
+  const { previousAssigneeId, ...task } = rows[0];
   await invalidateBoardTasks(boardId); // CACHE
-  publishBoardEvent(boardId, "task.updated", { task: rows[0] }, res.locals.userId);
-  res.json(rows[0]);
+  publishBoardEvent(boardId, "task.updated", { task }, res.locals.userId);
+  if (task.assigneeId && task.assigneeId !== previousAssigneeId) {
+    notifyTaskAssigned({ boardId, taskId: task.id, title: task.title,
+                         assigneeMemberId: task.assigneeId, actorUserId: res.locals.userId });
+  }
+  res.json(task);
 });
 
 tasksRouter.delete("/:taskId", requireRole("owner", "admin"), async (req, res) => {

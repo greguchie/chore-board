@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct ChoreBoardApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var session: AuthSession
     @State private var realtime: RealtimeClient
     private let cache: SwiftDataCache
@@ -19,6 +20,7 @@ struct ChoreBoardApp: App {
             RootView(cache: cache)
                 .environment(session)
                 .environment(realtime)
+                .environment(appDelegate.push)
         }
     }
 }

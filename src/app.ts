@@ -17,6 +17,7 @@ import { boardsRouter } from "./routes/boards.js";
 import { boardInvitesRouter, invitesRouter } from "./routes/invites.js";
 import { membersRouter } from "./routes/members.js";
 import { presenceRouter } from "./routes/presence.js";
+import { devicesRouter } from "./routes/devices.js";
 import { tasksRouter } from "./routes/tasks.js";
 import { usersRouter } from "./routes/users.js";
 import { httpLogger } from './http-logger.js';
@@ -84,6 +85,9 @@ app.use(
 app.use("/boards/:boardId/tasks", requireAuth, requireBoardMember, tasksRouter);
 app.use("/boards/:boardId/invites", requireAuth, requireBoardMember, boardInvitesRouter);
 app.use("/boards/:boardId/presence", requireAuth, requireBoardMember, presenceRouter);
+
+// Push notification devices of the logged-in user.
+app.use("/devices", requireAuth, devicesRouter);
 
 // Joining by invite: must be logged in, but not yet a member.
 app.use("/invites", requireAuth, invitesRouter);

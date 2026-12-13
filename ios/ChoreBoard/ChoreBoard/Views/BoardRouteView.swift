@@ -6,10 +6,13 @@ struct BoardRouteView: View {
     private let tasksService: any TasksProviding
     private let cache: (any OfflineCaching)?
     private let invites: (any InvitesProviding)?
+    private let focusTaskId: UUID?
 
     init(boardId: UUID, cached: Board?,
          boardsService: any BoardsProviding, tasksService: any TasksProviding,
-         cache: (any OfflineCaching)? = nil, invites: (any InvitesProviding)? = nil) {
+         cache: (any OfflineCaching)? = nil, invites: (any InvitesProviding)? = nil,
+         focusTaskId: UUID? = nil) {
+        self.focusTaskId = focusTaskId
         self.tasksService = tasksService
         self.cache = cache
         self.invites = invites
@@ -25,7 +28,8 @@ struct BoardRouteView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             case .loaded(let board):
-                BoardDetailView(board: board, service: tasksService, cache: cache, invites: invites)
+                BoardDetailView(board: board, service: tasksService, cache: cache, invites: invites,
+                                focusTaskId: focusTaskId)
 
             case .notFound:
                 ContentUnavailableView("Board not available",

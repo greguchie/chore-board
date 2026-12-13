@@ -6,11 +6,16 @@ struct BoardDetailView: View {
     @State private var viewModel: TasksViewModel
     @State private var sheet: TaskSheet?
     @State private var showInvite = false
+    @State private var focusHandled = false
     private let service: any TasksProviding
     private let invites: (any InvitesProviding)?
+    /// A task to open once the board has loaded (from a notification tap).
+    private let focusTaskId: UUID?
 
     init(board: Board, service: any TasksProviding,
-         cache: (any OfflineCaching)? = nil, invites: (any InvitesProviding)? = nil) {
+         cache: (any OfflineCaching)? = nil, invites: (any InvitesProviding)? = nil,
+         focusTaskId: UUID? = nil) {
+        self.focusTaskId = focusTaskId
         self.service = service
         self.invites = invites
         _viewModel = State(initialValue: TasksViewModel(board: board, service: service, cache: cache))
@@ -59,7 +64,10 @@ struct BoardDetailView: View {
             } message: {
                 Text(viewModel.actionError ?? "")
             }
-            .task { await viewModel.load() }
+            .task {
+                await viewModel.load()
+                openFocusedTask()
+            }
             .task {
                 // Ends (and unsubscribes) when the screen goes away.
                 guard let realtime else { return }
@@ -141,6 +149,17 @@ struct BoardDetailView: View {
                 }
             }
             .refreshable { await viewModel.load() }
+        }
+    }
+
+    /// Opens the task a notification pointed at, once, after the fresh load.
+    private func openFocusedTask() {
+        guard let focusTaskId, !focusHandled, viewModel.state == .loaded else { return }
+        focusHandled = true
+        if let task = viewModel.tasks.first(where: { $0.id == focusTaskId }) {
+            sheet = .edit(task)
+        } else {
+            viewModel.actionError = "That task no longer exists."
         }
     }
 

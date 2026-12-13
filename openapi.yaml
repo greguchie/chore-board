@@ -30,6 +30,8 @@ tags:
     description: Invite links for joining a board
   - name: Presence
     description: Who is viewing a board right now
+  - name: Devices
+    description: Devices that receive your push notifications
 
 paths:
   /health:
@@ -515,6 +517,44 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /devices:
+    post:
+      tags: [Devices]
+      operationId: registerDevice
+      summary: Register this device for your push notifications
+      description: >
+        Idempotent. If the token was registered to another user (they logged
+        out and you logged in on the same device), it now belongs to you.
+        You're notified when someone else assigns you a task. `simulator`
+        tokens are a development stand-in and are refused in production.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterDevice" }
+      responses:
+        "204":
+          description: Registered
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /devices/{token}:
+    delete:
+      tags: [Devices]
+      operationId: unregisterDevice
+      summary: Stop sending your notifications to this device (call on logout)
+      description: Always 204. Only removes the token if it's registered to you.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, maxLength: 200 }
+      responses:
+        "204":
+          description: Removed (or wasn't registered to you)
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
   /invites/accept:
     post:
       tags: [Invites]
@@ -731,6 +771,21 @@ components:
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/Role" }
         joinedAt: { type: string, format: date-time }
+
+    RegisterDevice:
+      type: object
+      required: [token, environment]
+      properties:
+        token:
+          type: string
+          description: >
+            APNs device token as hex (sandbox/production), or
+            "simulator-<uuid>" (simulator, development only)
+          example: 3f2a...e9
+        environment:
+          type: string
+          enum: [sandbox, production, simulator]
+          description: sandbox for Xcode builds, production for TestFlight/App Store
 
     Presence:
       type: object

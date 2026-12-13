@@ -5,6 +5,7 @@ struct BoardsListView: View {
     @Environment(AppRouter.self) private var router
     @Environment(DeepLinkHandler.self) private var deepLinks
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
+    @Environment(PushCoordinator.self) private var push: PushCoordinator?
     @State private var viewModel: BoardsViewModel
     @State private var sheet: BoardSheet?
     @State private var boardToDelete: Board?
@@ -87,13 +88,20 @@ struct BoardsListView: View {
     private func destination(for route: Route) -> some View {
         switch route {
         case .board(let id):
-            BoardRouteView(boardId: id,
-                           cached: viewModel.boards.first { $0.id == id },
-                           boardsService: service,
-                           tasksService: tasksService,
-                           cache: cache,
-                           invites: invites)
+            boardRoute(id, focusTaskId: nil)
+        case .task(let boardId, let taskId):
+            boardRoute(boardId, focusTaskId: taskId)
         }
+    }
+
+    private func boardRoute(_ id: UUID, focusTaskId: UUID?) -> some View {
+        BoardRouteView(boardId: id,
+                       cached: viewModel.boards.first { $0.id == id },
+                       boardsService: service,
+                       tasksService: tasksService,
+                       cache: cache,
+                       invites: invites,
+                       focusTaskId: focusTaskId)
     }
 
     private func openNewBoard() {
@@ -164,7 +172,10 @@ struct BoardsListView: View {
                 }
             }
             Button("Log out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                Task { await session.logout() }
+                Task {
+                    await push?.userWillLogOut()   // while the access token still works
+                    await session.logout()
+                }
             }
         } label: {
             Label("Account", systemImage: "person.crop.circle")

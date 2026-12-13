@@ -5,18 +5,44 @@ import Observation
 /// parsed strictly and treated as untrusted input.
 nonisolated enum DeepLink: Equatable, Sendable {
     case invite(token: String)
+    case board(UUID)
+    case task(boardId: UUID, taskId: UUID)
 
-    /// Accepts only choreboard://invite/<token>, where the token is
-    /// 1 to 200 URL-safe characters (letters, digits, - and _).
+    /// Accepts only:
+    /// - choreboard://invite/<token>, the token being 1 to 200 URL-safe characters
+    /// - choreboard://board/<uuid>
+    /// - choreboard://board/<uuid>/task/<uuid>  (push notification taps)
     init?(url: URL) {
-        guard url.scheme?.lowercased() == "choreboard",
-              url.host?.lowercased() == "invite" else { return nil }
+        guard url.scheme?.lowercased() == "choreboard" else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
-        guard parts.count == 1, let token = parts.first,
-              (1...200).contains(token.count),
-              token.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
-        else { return nil }
-        self = .invite(token: token)
+        switch url.host?.lowercased() {
+        case "invite":
+            guard parts.count == 1, let token = parts.first,
+                  (1...200).contains(token.count),
+                  token.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+            else { return nil }
+            self = .invite(token: token)
+        case "board":
+            if parts.count == 1, let boardId = UUID(uuidString: parts[0]) {
+                self = .board(boardId)
+            } else if parts.count == 3, parts[1] == "task",
+                      let boardId = UUID(uuidString: parts[0]), let taskId = UUID(uuidString: parts[2]) {
+                self = .task(boardId: boardId, taskId: taskId)
+            } else {
+                return nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    /// Links that only navigate. A notification may open these, but never an
+    /// invite: a crafted push must not be able to make you join a board.
+    var isNavigationOnly: Bool {
+        switch self {
+        case .board, .task: true
+        case .invite: false
+        }
     }
 }
 
@@ -50,13 +76,19 @@ final class DeepLinkHandler {
     }
 
     func handle(_ url: URL, isLoggedIn: Bool) async {
-        guard case .invite(let token)? = DeepLink(url: url) else {
-            status = .failed("That link isn't a Chore Board invite.")
-            return
-        }
-        pendingInvite = token
-        if isLoggedIn {
-            await acceptPendingInvite()
+        switch DeepLink(url: url) {
+        case .invite(let token):
+            pendingInvite = token
+            if isLoggedIn {
+                await acceptPendingInvite()
+            }
+        case .board(let boardId):
+            // Logged out: nothing to show. The server would refuse anyway.
+            if isLoggedIn { router.showBoard(boardId) }
+        case .task(let boardId, let taskId):
+            if isLoggedIn { router.showTask(boardId: boardId, taskId: taskId) }
+        case nil:
+            status = .failed("Chore Board can't open that link.")
         }
     }
 
