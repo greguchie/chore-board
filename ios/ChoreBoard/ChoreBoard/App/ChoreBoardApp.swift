@@ -3,11 +3,14 @@ import SwiftUI
 @main
 struct ChoreBoardApp: App {
     @State private var session: AuthSession
+    @State private var realtime: RealtimeClient
     private let cache: SwiftDataCache
 
     init() {
         KeychainTokenStore.clearIfFreshInstall()
-        _session = State(initialValue: AuthSession())
+        let session = AuthSession()
+        _session = State(initialValue: session)
+        _realtime = State(initialValue: RealtimeClient(tokenProvider: session))
         cache = SwiftDataCache.onDisk()
     }
 
@@ -15,6 +18,7 @@ struct ChoreBoardApp: App {
         WindowGroup {
             RootView(cache: cache)
                 .environment(session)
+                .environment(realtime)
         }
     }
 }

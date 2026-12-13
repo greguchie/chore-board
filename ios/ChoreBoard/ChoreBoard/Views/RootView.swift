@@ -4,6 +4,8 @@ import SwiftUI
 /// and receives choreboard:// links.
 struct RootView: View {
     @Environment(AuthSession.self) private var session
+    @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var router: AppRouter
     @State private var deepLinks: DeepLinkHandler
     private let cache: any OfflineCaching
@@ -58,6 +60,10 @@ struct RootView: View {
         } message: {
             Text(deepLinks.errorMessage ?? "")
         }
+        .onChange(of: scenePhase) { _, phase in
+            // In the background iOS suspends the socket anyway; reconnect (and resync) on return.
+            realtime?.setActive(phase != .background)
+        }
         .onOpenURL { url in
             Task { await deepLinks.handle(url, isLoggedIn: session.isLoggedIn) }
         }
@@ -70,6 +76,7 @@ struct RootView: View {
             } else {
                 // Never show one user's saved chores to the next person.
                 cache.clear()
+                realtime?.reset()
             }
         }
     }

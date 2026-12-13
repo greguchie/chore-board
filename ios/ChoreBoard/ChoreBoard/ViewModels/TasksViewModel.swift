@@ -8,9 +8,12 @@ final class TasksViewModel {
         case loading
         case loaded
         case failed(String)
+        /// Deleted, or you were removed, while the screen was open.
+        case unavailable(String)
     }
 
-    let board: Board
+    /// A var: a live board.updated event can rename it.
+    private(set) var board: Board
     private(set) var tasks: [BoardTask] = []
     private(set) var members: [Member] = []
     private(set) var state: State = .loading
@@ -51,6 +54,7 @@ final class TasksViewModel {
         do {
             let newTasks = try await service.tasks(boardId: board.id)
             let newMembers = try await service.members(boardId: board.id)
+            if case .unavailable = state { return }   // revoked while we were loading
             tasks = newTasks
             members = newMembers
             state = .loaded
@@ -71,6 +75,71 @@ final class TasksViewModel {
     func retry() async {
         state = .loading
         await load()
+    }
+
+    // MARK: Live updates
+
+    func apply(_ update: RealtimeUpdate) async {
+        switch update {
+        case .event(let event): await apply(event)
+        case .resync: await load()
+        case .revoked(let reason): becameUnavailable(reason)
+        }
+    }
+
+    /// Applies a change someone made, on this device or another one.
+    /// Every case is idempotent, so the echo of our own change is harmless.
+    func apply(_ event: BoardEvent) async {
+        guard event.boardId == board.id, state == .loaded else { return }
+        switch event.change {
+        case .taskCreated(let task), .taskUpdated(let task):
+            applyServerVersion(task)
+        case .taskDeleted(let taskId):
+            tasks.removeAll { $0.id == taskId }
+        case .memberAdded(let member):
+            guard !members.contains(where: { $0.id == member.id }) else { return }
+            members.append(member)
+            // Events carry no names, so fetch the list to show the newcomer by name.
+            if let fresh = try? await service.members(boardId: board.id) { members = fresh }
+        case .memberUpdated(let member):
+            guard let index = members.firstIndex(where: { $0.id == member.id }) else { return }
+            let old = members[index]
+            members[index] = Member(id: member.id, userId: member.userId, role: member.role,
+                                    joinedAt: member.joinedAt, displayName: old.displayName, email: old.email)
+        case .memberRemoved(let memberId, _):
+            members.removeAll { $0.id == memberId }
+            // The server unassigns their tasks (ON DELETE SET NULL); mirror that.
+            tasks = tasks.map { $0.assigneeId == memberId ? $0.unassigned() : $0 }
+        case .boardUpdated(let details):
+            board = board.applying(details)
+        case .boardDeleted, .unknown:
+            return   // board.deleted is followed by .revoked; unknown events are skipped
+        }
+        markOnline()
+    }
+
+    /// Events and HTTP responses can arrive in either order (our own change echoes
+    /// back too), so an older copy of a task never overwrites a newer one.
+    private func applyServerVersion(_ task: BoardTask) {
+        if let index = tasks.firstIndex(where: { $0.id == task.id }) {
+            guard task.updatedAt >= tasks[index].updatedAt else { return }
+            tasks[index] = task
+        } else {
+            tasks.append(task)
+        }
+    }
+
+    private func becameUnavailable(_ reason: String) {
+        let message = switch reason {
+        case "board_deleted": "This board was deleted."
+        case "removed_from_board": "You were removed from this board."
+        default: "This board is no longer available."
+        }
+        tasks = []
+        members = []
+        isOffline = false
+        state = .unavailable(message)
+        cache?.removeBoard(board.id)
     }
 
     /// After the editor saves: replace the task if it's listed, otherwise add it.

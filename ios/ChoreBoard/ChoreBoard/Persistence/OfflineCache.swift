@@ -20,6 +20,8 @@ protocol OfflineCaching: AnyObject {
     func saveBoards(_ boards: [Board])
     func cachedContents(boardId: UUID) -> Cached<BoardContents>?
     func saveContents(_ contents: BoardContents, boardId: UUID)
+    /// The board was deleted or you were removed: forget it and everything on it.
+    func removeBoard(_ boardId: UUID)
     func clear()
 }
 
@@ -93,6 +95,16 @@ final class SwiftDataCache: OfflineCaching {
             context.insert(CachedMember(member, boardId: boardId, position: index))
         }
         setStamp(Self.contentsKey(boardId))
+        persist()
+    }
+
+    func removeBoard(_ boardId: UUID) {
+        let id = boardId
+        let key = Self.contentsKey(boardId)
+        deleteAll(FetchDescriptor<CachedBoard>(predicate: #Predicate { $0.serverId == id }))
+        deleteAll(FetchDescriptor<CachedTask>(predicate: #Predicate { $0.boardId == id }))
+        deleteAll(FetchDescriptor<CachedMember>(predicate: #Predicate { $0.boardId == id }))
+        deleteAll(FetchDescriptor<CacheStamp>(predicate: #Predicate { $0.key == key }))
         persist()
     }
 

@@ -66,6 +66,11 @@ final class BoardsViewModel {
         markOnline()
     }
 
+    /// Another device deleted the board, or removed you from it.
+    func remove(boardId: UUID) {
+        boards.removeAll { $0.id == boardId }
+    }
+
     /// Optimistic: remove the row right away, put it back if the server refuses.
     func delete(_ board: Board) async {
         guard board.myRole.canDeleteBoard else { return }

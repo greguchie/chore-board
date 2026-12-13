@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct BoardDetailView: View {
+    @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
     @State private var viewModel: TasksViewModel
     @State private var sheet: TaskSheet?
     @State private var showInvite = false
@@ -14,8 +15,11 @@ struct BoardDetailView: View {
         _viewModel = State(initialValue: TasksViewModel(board: board, service: service, cache: cache))
     }
 
-    /// Owners and admins can invite people, matching the server's rule.
-    private var canInvite: Bool { invites != nil && viewModel.board.myRole.canEditBoard }
+    /// Owners and admins can invite people, matching the server's rule,
+    /// and only while the board is there (not after a live delete or removal).
+    private var canInvite: Bool {
+        invites != nil && viewModel.board.myRole.canEditBoard && viewModel.state == .loaded
+    }
 
     var body: some View {
         content
@@ -55,6 +59,13 @@ struct BoardDetailView: View {
                 Text(viewModel.actionError ?? "")
             }
             .task { await viewModel.load() }
+            .task {
+                // Ends (and unsubscribes) when the screen goes away.
+                guard let realtime else { return }
+                for await update in realtime.updates(for: viewModel.board.id) {
+                    await viewModel.apply(update)
+                }
+            }
     }
 
     @ViewBuilder
@@ -74,6 +85,11 @@ struct BoardDetailView: View {
                     .buttonStyle(.borderedProminent)
             }
 
+        case .unavailable(let message):
+            ContentUnavailableView("Board not available",
+                                   systemImage: "questionmark.folder",
+                                   description: Text(message))
+
         case .loaded:
             List {
                 if viewModel.isOffline {
@@ -86,6 +102,11 @@ struct BoardDetailView: View {
                     }
                     LabeledContent("Your role") {
                         RoleBadge(role: viewModel.board.myRole)
+                    }
+                    if let realtime {
+                        LabeledContent("Live updates") {
+                            LiveStatus(state: realtime.connectionState)
+                        }
                     }
                 }
 
@@ -164,6 +185,25 @@ private nonisolated enum TaskSheet: Identifiable {
         switch self {
         case .create: nil
         case .edit(let task): task
+        }
+    }
+}
+
+/// Shows whether changes from other people are arriving live.
+private struct LiveStatus: View {
+    let state: RealtimeClient.ConnectionState
+
+    var body: some View {
+        switch state {
+        case .connected:
+            Label("On", systemImage: "circle.fill")
+                .foregroundStyle(.green)
+        case .connecting:
+            Text("Connecting…").foregroundStyle(.secondary)
+        case .waitingToRetry:
+            Text("Reconnecting…").foregroundStyle(.orange)
+        case .idle:
+            Text("Off").foregroundStyle(.secondary)
         }
     }
 }
