@@ -1,0 +1,11 @@
+# Lint findings we accept on purpose, each with its reason. Anything else still warns.
+# See https://redocly.com/docs/cli/guides/lint-ignore-file
+openapi.yaml:
+  # /ws is a WebSocket upgrade: success is "101 Switching Protocols", never a 2xx.
+  operation-2xx-response:
+    - '#/paths/~1ws/get/responses'
+  # Messages sent over the WebSocket after the handshake. OpenAPI has no place to
+  # reference them from, so they're documented as standalone schemas.
+  no-unused-components:
+    - '#/components/schemas/WsClientMessage'
+    - '#/components/schemas/WsServerMessage'

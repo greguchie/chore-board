@@ -1,13 +1,17 @@
 openapi: 3.0.3
 info:
   title: Chore Board API
-  version: 2.1.0
+  version: 2.2.0
   description: >
     REST API for chore-board: users, boards, board members and tasks.
     Most endpoints need a bearer access token from POST /auth/login.
     Board data is only visible to members of that board (others get 404),
     and some actions need the owner or admin role (others get 403).
     JSON bodies are limited to 10 KB, and requests are rate limited per IP.
+
+
+    Live updates use a WebSocket at `/ws` (see the Realtime tag and the
+    `Ws*` schemas). The full protocol guide is docs/realtime.md in the repo.
 servers:
   - url: http://localhost:3000
     description: Local development
@@ -16,6 +20,10 @@ security:
 tags:
   - name: Health
     description: Service status
+  - name: Realtime
+    description: >
+      Live board updates over a WebSocket. OpenAPI can't describe the messages
+      sent after the handshake, so they're documented as the `Ws*` schemas.
   - name: Auth
     description: Log in, refresh tokens and log out
   - name: Users
@@ -38,19 +46,55 @@ paths:
     get:
       tags: [Health]
       operationId: getHealth
-      summary: Check that the API and database are running
+      summary: Check that the API, PostgreSQL and Redis are working
+      description: >
+        Checks PostgreSQL and Redis at the same time. Returns 503 if either is
+        down, so a load balancer or uptime monitor takes this instance out of
+        rotation. The API itself keeps serving what it can: the task cache
+        fails open, and real-time events and presence pause until Redis is back.
       security: []
       responses:
         "200":
-          description: Both are up
+          description: Everything is up
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  status: { type: string, example: ok }
-                  dbTime: { type: string, format: date-time }
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: ok, dbTime: "2026-12-13T12:00:00.000Z", redis: ok }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503":
+          description: PostgreSQL or Redis is down
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: degraded, dbTime: "2026-12-13T12:00:00.000Z", redis: down }
+
+  /ws:
+    get:
+      tags: [Realtime]
+      operationId: openRealtimeSocket
+      summary: Open the WebSocket for live board updates
+      description: >
+        A WebSocket upgrade (`Connection: Upgrade`, `Upgrade: websocket`) with
+        the usual `Authorization: Bearer <access token>` header. The token is
+        checked before the upgrade, so a bad one gets a plain HTTP 401.
+
+
+        After connecting, the server sends `welcome`. Send `subscribe` with a
+        board id to get that board's events (members only; others get
+        "Board not found"). Messages are JSON text frames of at most 16 KB, and a
+        connection can follow up to 50 boards.
+
+
+        The server closes the socket with code **4001** when the access token
+        expires: refresh it and reconnect. It pings every 30 s and drops
+        connections that don't answer. Clients may also send `ping` and get `pong`.
+
+
+        Client messages: `WsClientMessage`. Server messages: `WsServerMessage`.
+      responses:
+        "101":
+          description: Switched to the WebSocket protocol
+        "401": { $ref: "#/components/responses/Unauthorized" }
 
   /auth/login:
     post:
@@ -771,6 +815,124 @@ components:
         userId: { type: string, format: uuid }
         role: { $ref: "#/components/schemas/Role" }
         joinedAt: { type: string, format: date-time }
+
+    Health:
+      type: object
+      required: [status, dbTime, redis]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        dbTime:
+          type: string
+          format: date-time
+          nullable: true
+          description: The database's clock; null when PostgreSQL is down
+        redis: { type: string, enum: [ok, down] }
+
+    WsClientMessage:
+      description: Messages a client sends on /ws
+      oneOf:
+        - type: object
+          required: [type]
+          additionalProperties: false
+          properties:
+            type: { type: string, enum: [ping] }
+        - type: object
+          required: [type, boardId]
+          additionalProperties: false
+          properties:
+            type: { type: string, enum: [subscribe, unsubscribe] }
+            boardId: { type: string, format: uuid, description: Case-insensitive }
+
+    WsServerMessage:
+      description: Messages the server sends on /ws
+      oneOf:
+        - type: object
+          description: First message after connecting
+          required: [type, userId]
+          properties:
+            type: { type: string, enum: [welcome] }
+            userId: { type: string, format: uuid }
+        - type: object
+          description: Reply to a client ping
+          required: [type]
+          properties:
+            type: { type: string, enum: [pong] }
+        - type: object
+          description: Subscription confirmed (also sent if already subscribed)
+          required: [type, boardId]
+          properties:
+            type: { type: string, enum: [subscribed] }
+            boardId: { type: string, format: uuid }
+        - type: object
+          description: >
+            Subscription ended. Without `reason` it answers your `unsubscribe`;
+            with one, the server ended it (after sending the matching event).
+          required: [type, boardId]
+          properties:
+            type: { type: string, enum: [unsubscribed] }
+            boardId: { type: string, format: uuid }
+            reason: { type: string, enum: [removed_from_board, board_deleted] }
+        - type: object
+          description: >
+            A rejected message. Messages: "Messages must be JSON", "Invalid message",
+            "Too many subscriptions", "Board not found", "Could not subscribe, try again".
+          required: [type, message]
+          properties:
+            type: { type: string, enum: [error] }
+            message: { type: string }
+            boardId: { type: string, format: uuid }
+        - $ref: "#/components/schemas/WsBoardEvent"
+
+    WsBoardEvent:
+      type: object
+      description: >
+        Something changed on a board you subscribed to. Sent to every subscriber,
+        including the one who made the change (compare `actorId`, or apply it
+        idempotently). Events can arrive more than once after a reconnect; `id`
+        identifies each one.
+      required: [type, id, boardId, name, data, actorId, occurredAt]
+      properties:
+        type: { type: string, enum: [event] }
+        id: { type: string, format: uuid }
+        boardId: { type: string, format: uuid }
+        name:
+          type: string
+          enum: [task.created, task.updated, task.deleted, member.added, member.updated,
+                 member.removed, board.updated, board.deleted, presence.changed]
+        data:
+          description: >
+            Depends on `name`: task.created/updated → {task}; task.deleted → {taskId};
+            member.added/updated → {member}; member.removed → {memberId, userId};
+            board.updated → {board} (without myRole); board.deleted → {boardId};
+            presence.changed → {online}.
+          oneOf:
+            - type: object
+              required: [task]
+              properties: { task: { $ref: "#/components/schemas/Task" } }
+            - type: object
+              required: [taskId]
+              properties: { taskId: { type: string, format: uuid } }
+            - type: object
+              required: [member]
+              properties: { member: { $ref: "#/components/schemas/Member" } }
+            - type: object
+              required: [memberId, userId]
+              properties:
+                memberId: { type: string, format: uuid }
+                userId: { type: string, format: uuid }
+            - type: object
+              required: [board]
+              properties: { board: { $ref: "#/components/schemas/Board" } }
+            - type: object
+              required: [boardId]
+              properties: { boardId: { type: string, format: uuid } }
+            - $ref: "#/components/schemas/Presence"
+        actorId:
+          type: string
+          format: uuid
+          nullable: true
+          description: User who made the change (null for system changes, e.g. a presence sweep)
+        occurredAt: { type: string, format: date-time }
 
     RegisterDevice:
       type: object
