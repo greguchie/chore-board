@@ -183,6 +183,33 @@ const folders = [
     }),
   ]),
 
+  folder("4b. Devices", [
+    req("Register a device for push", "POST", "/devices", {
+      as: "memberToken",
+      pre: ['pm.collectionVariables.set("deviceToken", "simulator-" + pm.variables.replaceIn("{{$guid}}").toLowerCase());'],
+      body: { token: "{{deviceToken}}", environment: "simulator" },
+      tests: [status(204)],
+    }),
+    req("Registering again is fine", "POST", "/devices", {
+      as: "memberToken",
+      body: { token: "{{deviceToken}}", environment: "simulator" },
+      tests: [status(204)],
+    }),
+    req("Malformed device token is rejected", "POST", "/devices", {
+      as: "memberToken",
+      body: { token: "not-a-token", environment: "sandbox" },
+      tests: [status(400)],
+    }),
+    req("Devices need login", "POST", "/devices", {
+      body: { token: "{{deviceToken}}", environment: "simulator" },
+      tests: [status(401)],
+    }),
+    req("Unregister the device", "DELETE", "/devices/{{deviceToken}}", {
+      as: "memberToken",
+      tests: [status(204)],
+    }),
+  ]),
+
   folder("5. Boards", [
     req("Create board (injected ownerId and id are ignored)", "POST", "/boards", {
       as: "ownerToken",

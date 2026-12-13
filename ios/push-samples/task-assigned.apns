@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "com.greguchie.ChoreBoard",
+  "aps": {
+    "alert": {
+      "title": "Flat 4 chores",
+      "body": "Sam assigned you “Take out the bins”"
+    },
+    "sound": "default",
+    "thread-id": "00000000-0000-0000-0000-000000000001"
+  },
+  "boardId": "00000000-0000-0000-0000-000000000001",
+  "taskId": "00000000-0000-0000-0000-000000000002",
+  "url": "choreboard://board/00000000-0000-0000-0000-000000000001/task/00000000-0000-0000-0000-000000000002"
+}

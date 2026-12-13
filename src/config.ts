@@ -22,6 +22,23 @@ const envSchema = z.object({
   RATE_LIMIT_SIGNUP_MAX: z.coerce.number().int().positive().default(10), // per hour
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   REDIS_URL: z.string().url(),
+  // Push notifications. log: print them (default). simulator: deliver to the booted
+  // iOS Simulator with `xcrun simctl push` (development). apns: send through Apple.
+  PUSH_DRIVER: z.enum(["log", "simulator", "apns"]).default("log"),
+  APNS_BUNDLE_ID: z.string().default("com.greguchie.ChoreBoard"),
+  APNS_KEY_ID: z.string().optional(),
+  APNS_TEAM_ID: z.string().optional(),
+  // The .p8 key's contents (PEM). In a .env file, write the line breaks as \n.
+  APNS_PRIVATE_KEY: z.string().optional(),
+}).superRefine((env, ctx) => {
+  if (env.PUSH_DRIVER === "apns") {
+    for (const key of ["APNS_KEY_ID", "APNS_TEAM_ID", "APNS_PRIVATE_KEY"] as const) {
+      if (!env[key]) ctx.addIssue({ code: "custom", path: [key], message: "required when PUSH_DRIVER=apns" });
+    }
+  }
+  if (env.PUSH_DRIVER === "simulator" && env.NODE_ENV === "production") {
+    ctx.addIssue({ code: "custom", path: ["PUSH_DRIVER"], message: "simulator is for development only" });
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);

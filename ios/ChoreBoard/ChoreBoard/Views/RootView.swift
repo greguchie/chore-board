@@ -6,6 +6,7 @@ struct RootView: View {
     @Environment(AuthSession.self) private var session
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(PushCoordinator.self) private var push: PushCoordinator?
     @State private var router: AppRouter
     @State private var deepLinks: DeepLinkHandler
     private let cache: any OfflineCaching
@@ -63,6 +64,18 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             // In the background iOS suspends the socket anyway; reconnect (and resync) on return.
             realtime?.setActive(phase != .background)
+        }
+        // Register for push whenever someone is logged in (at launch and after login).
+        .task(id: session.isLoggedIn) {
+            if session.isLoggedIn { await push?.userDidLogIn() }
+        }
+        // A tapped notification: open its board/task (ignored if nobody is logged in).
+        .onChange(of: push?.pendingLink, initial: true) { _, link in
+            guard let link else { return }
+            push?.pendingLink = nil
+            if session.isLoggedIn {
+                Task { await deepLinks.handle(link, isLoggedIn: true) }
+            }
         }
         .onOpenURL { url in
             Task { await deepLinks.handle(url, isLoggedIn: session.isLoggedIn) }

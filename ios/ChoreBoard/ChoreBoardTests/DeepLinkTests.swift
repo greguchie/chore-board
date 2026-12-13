@@ -89,7 +89,7 @@ struct DeepLinkTests {
 
         await handler.handle(url("choreboard://something-else"), isLoggedIn: true)
 
-        #expect(handler.errorMessage == "That link isn't a Chore Board invite.")
+        #expect(handler.errorMessage == "Chore Board can't open that link.")
         #expect(service.acceptedTokens.isEmpty)
     }
 
