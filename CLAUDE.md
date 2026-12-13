@@ -49,7 +49,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 - **Phase 1, backend foundation: done.** TS setup, repo + branch protection, data model (users, boards, members, tasks; UUID keys; roles owner/admin/member; task status todo/in_progress/done), migrations, CRUD, OpenAPI, Postman. PRs #1–#9.
 - **Phase 2, auth and security: done** (Sign in with Apple deferred). Env validation, refresh_tokens with rotation and reuse detection, login/refresh/logout, requireAuth/requireBoardMember/requireRole, rate limiting + helmet, body cap, OWASP Top 10:2025 review (SECURITY.md), OpenAPI v2 with bearer auth, generated Postman collection. PRs #10–#21.
 - **Phase 3, SwiftUI app: done.** Networking layer, Keychain session + refresh on 401, login/signup/boards/tasks screens, NavigationStack routing (AppRouter), SwiftData cache, invite deep links (`choreboard://invite/<token>`, invites table, `POST /boards/:boardId/invites`, `POST /invites/accept`), UIKit share sheet. PRs #22–#32. 78 unit tests.
-- **Phase 4, real-time, caching, push: in progress.**
+- **Phase 4, real-time, caching, push: done.** Summary in `docs/phase-4-summary.md` (PR #43). 117 iOS tests; Newman 87/154.
   - Step 0: bundle ID cleanup (PR #33)
   - Step 1: pino structured logging with request IDs (PR #34)
   - Step 2: Redis + `/health` checks Postgres and Redis, returning 503 "degraded" when either is down (PR #35)
@@ -60,8 +60,9 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
   - Step 7: board presence ("Here now", PR #40): `src/realtime/presence.ts`, one Redis sorted set per board (`presence:board:<id>:v1`, member `userId:connectionId`, score = expiry; 90s TTL refreshed by the 30s WebSocket heartbeat, so a crashed instance's entries age out and the sweep announces it). Join on subscribe, leave on unsubscribe/close/removal, cleared on board delete; `presence.changed` events carry a full snapshot `{online: [userIds]}`. `GET /boards/:boardId/presence` (members only, 503 if Redis is down). iOS shows "Here now" while connected. 105 iOS tests; Newman 82/149.
   - Step 8: push notifications for assignees (PR #41). `device_tokens` table; `POST /devices` (hex APNs token for sandbox/production, `simulator-<uuid>` stand-in for the Simulator, refused in production) and `DELETE /devices/:token` (own only). `src/push/`: `PUSH_DRIVER` = log (default) | simulator (`xcrun simctl push booted`) | apns (HTTP/2 + ES256 provider JWT from a .p8 key, cached 50 min; 410/BadDeviceToken tokens are deleted). Notifies on create-with-assignee or assignee change, never for self-assignment. Payload carries `choreboard://board/<id>/task/<id>`. iOS: `PushCoordinator` (permission after login, register, unregister before logout, taps only follow board/task links, never invites), thin `AppDelegate`, `Route.task` opens the task editor. Sample `.apns` in `ios/push-samples/`. 117 iOS tests; Newman 87/154.
   - Step 9: docs (PR #42). OpenAPI 2.2.0: `Health` schema with 200/503, `/ws` handshake (101/401) and `WsClientMessage` / `WsServerMessage` / `WsBoardEvent` schemas (`.redocly.lint-ignore.yaml` accepts the 2 WebSocket-only lint findings, with reasons). `docs/realtime.md`: architecture diagram, handshake, close codes, message and event tables, at-most-once delivery and how clients cope, presence, heartbeats. Live server output validated against the schemas.
-  - **Step 10: NEXT.** `docs/phase-4-summary.md` to close Phase 4.
-- Phases 5–7: see the plan in the claude.ai project (StoreKit 2 + entitlements + Firebase; Docker, CI/CD, AWS deploy, iOS build workflow; tests, README with architecture diagram, design-decisions doc, demo recording).
+  - Step 10: `docs/phase-4-summary.md` (PR #43).
+- **Phase 5: NEXT.** StoreKit 2 + backend entitlement check + Firebase (see the plan in the claude.ai project).
+- Phases 5–7 (Phase 5 is next): see the plan in the claude.ai project (StoreKit 2 + entitlements + Firebase; Docker, CI/CD, AWS deploy, iOS build workflow; tests, README with architecture diagram, design-decisions doc, demo recording).
 
 ## Deferred
 
