@@ -21,7 +21,7 @@ let closeSender: () => void = () => {};
 function makeSender(): (device: Device) => PushSender {
   switch (config.PUSH_DRIVER) {
     case "simulator": {
-      const simulator = createSimulatorSender(config.APNS_BUNDLE_ID);
+      const simulator = createSimulatorSender(config.APNS_BUNDLE_ID, config.PUSH_SIMULATOR_DEVICE);
       return (device) => (device.environment === "simulator" ? simulator : logSender);
     }
     case "apns": {

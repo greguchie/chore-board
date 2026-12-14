@@ -33,6 +33,8 @@ const envSchema = z.object({
   // Push notifications. log: print them (default). simulator: deliver to the booted
   // iOS Simulator with `xcrun simctl push` (development). apns: send through Apple.
   PUSH_DRIVER: z.enum(["log", "simulator", "apns"]).default("log"),
+  // PUSH_DRIVER=simulator only: which simulator gets the push (name or UDID).
+  PUSH_SIMULATOR_DEVICE: z.string().min(1).default("booted"),
   APNS_BUNDLE_ID: z.string().default("com.greguchie.ChoreBoard"),
   APNS_KEY_ID: z.string().optional(),
   APNS_TEAM_ID: z.string().optional(),
