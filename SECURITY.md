@@ -42,3 +42,4 @@ How the chore-board API is protected, mapped to the OWASP Top 10:2025, plus know
 
 - `npm run audit:prod`: vulnerability check on shipped dependencies
 - `npm run test:api`: end-to-end API tests (Postman / Newman)
+- `npm audit`: everything, dev tools included. Newman (the API test runner, never shipped) pulls in old packages; `overrides.newman` in `package.json` pins patched versions of flatted, handlebars, jose 4, lodash, node-forge, qs, underscore and uuid (CB-7.1.1). Two advisories are accepted, since their only fixes are breaking major versions that Newman's code can't use: `@faker-js/faker` 5 (GHSA-qxc2-j82w-r537: the advisory concerns `helpers.fake`, which postman-collection never calls) and `csv-parse` 4 (GHSA-8cw4-87c7-c6xx: only reachable through a CSV data file passed with `newman -d`, which this repo doesn't use). They make up the 6 remaining findings, together with newman and 3 Postman packages that are flagged only because they depend on those two.
