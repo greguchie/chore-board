@@ -169,6 +169,7 @@ StoreKit configuration file, so no App Store account is needed.
 ## Documentation
 
 - [`openapi.yaml`](openapi.yaml): the REST API (Swagger UI at `/docs` in development)
+- [`docs/design-decisions.md`](docs/design-decisions.md): why it's built this way: 14 decisions, the alternatives and the trade-offs
 - [`docs/realtime.md`](docs/realtime.md): WebSocket protocol, events, presence, delivery guarantees
 - [`docs/payments.md`](docs/payments.md): StoreKit 2, entitlements, App Store notifications
 - [`docs/deployment.md`](docs/deployment.md): Railway, Infrastructure as Code, secrets, graceful shutdown
