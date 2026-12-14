@@ -1,6 +1,7 @@
 # chore-board
 
 [![CI](https://github.com/greguchie/chore-board/actions/workflows/ci.yml/badge.svg)](https://github.com/greguchie/chore-board/actions/workflows/ci.yml)
+[![iOS](https://github.com/greguchie/chore-board/actions/workflows/ios.yml/badge.svg)](https://github.com/greguchie/chore-board/actions/workflows/ios.yml)
 
 A chore-tracking app built with Node.js and TypeScript.
 
@@ -33,6 +34,14 @@ test from a phone on the same network.
 - `npm run dev` runs the app with auto-reload
 - `npm run build` compiles TypeScript to `dist/`
 - `npm start` runs the compiled build
+
+## Continuous integration
+
+- **CI** (`.github/workflows/ci.yml`): backend checks (typecheck, build, migrations, Vitest,
+  dependency audit, OpenAPI lint) and the Docker image with Newman API tests.
+- **iOS** (`.github/workflows/ios.yml`): on a GitHub macOS runner with Xcode 26.6, runs the
+  app's unit tests on an iPhone 17 Pro simulator and checks that the Release configuration
+  builds. It runs only when `ios/` changes; otherwise the job is skipped, which counts as passing.
 
 ## Live API
 
