@@ -62,7 +62,7 @@ struct BoardEditorView: View {
                 }
             }
             .interactiveDismissDisabled(viewModel.isSaving)
-            .sheet(isPresented: $showPaywall) { PaywallView() }
+            .sheet(isPresented: $showPaywall) { PaywallView(source: .boardEditor) }
             .onAppear { nameFocused = viewModel.existing == nil }
         }
     }

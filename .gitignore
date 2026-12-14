@@ -8,3 +8,6 @@ xcuserdata/
 *.xcuserstate
 DerivedData/
 .build/
+
+# Firebase config (per developer/project; see docs/telemetry.md)
+GoogleService-Info.plist

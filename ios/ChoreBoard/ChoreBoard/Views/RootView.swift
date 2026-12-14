@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PushCoordinator.self) private var push: PushCoordinator?
     @Environment(PlanStore.self) private var plan: PlanStore?
+    @Environment(\.telemetry) private var telemetry
     @State private var router: AppRouter
     @State private var deepLinks: DeepLinkHandler
     private let cache: any OfflineCaching
@@ -61,6 +62,9 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(deepLinks.errorMessage ?? "")
+        }
+        .onChange(of: deepLinks.lastJoinedBoard?.id) { _, joined in
+            if joined != nil { telemetry.log(.inviteAccepted) }
         }
         .onChange(of: scenePhase) { _, phase in
             // In the background iOS suspends the socket anyway; reconnect (and resync) on return.

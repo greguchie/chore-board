@@ -6,6 +6,7 @@ struct InviteSheet: View {
     @State private var viewModel: InviteLinkViewModel
     @State private var copied = false
     @State private var isSharing = false
+    @Environment(\.telemetry) private var telemetry
     private let boardName: String
 
     init(boardId: UUID, boardName: String, service: any InvitesProviding) {
@@ -62,6 +63,7 @@ struct InviteSheet: View {
                 if let link = viewModel.link {
                     ShareSheet(items: [link], excludedActivityTypes: ShareSheet.linkExclusions) { result in
                         viewModel.recordShare(result)
+                        if case .shared = result { telemetry.log(.inviteShared) }
                         isSharing = false   // close our wrapper sheet too, so no blank sheet is left
                     }
                     .presentationDetents([.medium, .large])

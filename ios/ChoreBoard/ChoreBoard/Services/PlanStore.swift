@@ -25,13 +25,16 @@ final class PlanStore {
 
     @ObservationIgnored private let service: any PlanProviding
     @ObservationIgnored private let history: PurchaseHistory
+    @ObservationIgnored private let telemetry: any TelemetryTracking
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
     /// Transactions only go to the server while someone is logged in.
     @ObservationIgnored private var isActive = false
 
-    init(service: any PlanProviding, history: PurchaseHistory = .appStore) {
+    init(service: any PlanProviding, history: PurchaseHistory = .appStore,
+         telemetry: any TelemetryTracking = NoTelemetry()) {
         self.service = service
         self.history = history
+        self.telemetry = telemetry
     }
 
     var isPremium: Bool { entitlements?.plan == .premium }
@@ -79,7 +82,11 @@ final class PlanStore {
     func handlePurchase(_ result: Result<Product.PurchaseResult, any Error>) async -> Bool {
         switch result {
         case .success(.success(let verification)):
-            return await deliver(verification)
+            let unlocked = await deliver(verification)
+            if unlocked, case .verified(let transaction) = verification {
+                telemetry.log(.subscriptionStarted(productId: transaction.productID))
+            }
+            return unlocked
         case .success(.pending):
             purchaseMessage = "Your purchase is waiting for approval. Premium unlocks as soon as it's approved."
             return false
@@ -168,6 +175,7 @@ final class PlanStore {
 
         if isPremium {
             restoreMessage = "Premium is active on this account."
+            telemetry.log(.purchasesRestored(found: true))
             return .restored
         }
         if let problem {
@@ -175,6 +183,7 @@ final class PlanStore {
             return .failed
         }
         restoreMessage = "No active Premium subscription was found for this Apple Account."
+        telemetry.log(.purchasesRestored(found: false))
         return .nothingToRestore
     }
 }

@@ -178,15 +178,18 @@ final class TasksViewModel {
         markOnline()
     }
 
-    func toggleDone(_ task: BoardTask) async {
+    @discardableResult
+    func toggleDone(_ task: BoardTask) async -> Bool {
         await setStatus(task, to: task.status == .done ? .todo : .done)
     }
 
     /// Optimistic: move the task right away, put it back if the server refuses.
     /// Writes need a connection; offline, this rolls back with an alert.
-    func setStatus(_ task: BoardTask, to status: TaskStatus) async {
+    /// Returns true once the server has saved the new status.
+    @discardableResult
+    func setStatus(_ task: BoardTask, to status: TaskStatus) async -> Bool {
         guard task.status != status,
-              let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+              let index = tasks.firstIndex(where: { $0.id == task.id }) else { return false }
         let previous = tasks[index]
         tasks[index] = previous.withStatus(status)
 
@@ -194,11 +197,13 @@ final class TasksViewModel {
             let saved = try await service.update(boardId: board.id, taskId: task.id,
                                                  with: TaskPatch(status: status))
             upsert(saved)   // the server's version, with its real completedAt
+            return true
         } catch {
             if let current = tasks.firstIndex(where: { $0.id == task.id }) {
                 tasks[current] = previous
             }
             actionError = error.localizedDescription
+            return false
         }
     }
 

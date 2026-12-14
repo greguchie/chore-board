@@ -3,6 +3,7 @@ import SwiftUI
 struct BoardDetailView: View {
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
     @Environment(AuthSession.self) private var session: AuthSession?
+    @Environment(\.telemetry) private var telemetry
     @State private var viewModel: TasksViewModel
     @State private var sheet: TaskSheet?
     @State private var showInvite = false
@@ -49,6 +50,7 @@ struct BoardDetailView: View {
                 TaskEditorView(service: service, boardId: viewModel.board.id,
                                members: viewModel.members, existing: sheet.task) { saved in
                     viewModel.upsert(saved)
+                    if sheet.task == nil { telemetry.log(.taskCreated) }
                 }
             }
             .sheet(isPresented: $showInvite) {
@@ -172,12 +174,19 @@ struct BoardDetailView: View {
     private func row(for task: BoardTask) -> some View {
         TaskRow(task: task,
                 assigneeName: viewModel.assigneeName(for: task),
-                onToggle: { Task { await viewModel.toggleDone(task) } },
+                onToggle: {
+                    Task {
+                        let target: TaskStatus = task.status == .done ? .todo : .done
+                        if await viewModel.toggleDone(task), target == .done { telemetry.log(.taskCompleted) }
+                    }
+                },
                 onEdit: { sheet = .edit(task) })
             .swipeActions(edge: .leading) {
                 ForEach(TaskStatus.allCases.filter { $0 != task.status }, id: \.self) { target in
                     Button(target.moveLabel) {
-                        Task { await viewModel.setStatus(task, to: target) }
+                        Task {
+                            if await viewModel.setStatus(task, to: target), target == .done { telemetry.log(.taskCompleted) }
+                        }
                     }
                     .tint(tint(for: target))
                 }
