@@ -42,14 +42,13 @@ flowchart TB
         API --> RD
     end
 
-    APNs["Apple Push<br/>Notification service"]
+    APNs["Apple Push Notification service<br/>delivers to the assignee's iPhone"]
 
     App -- "HTTPS REST (JWT)<br/>WSS /ws live events" --> API
     App -- "buy / restore" --> AppStore
     App -. "events, crashes" .-> Firebase
     AppStore -- "server notifications<br/>(renewals, refunds)" --> API
     API -- "push to assignee" --> APNs
-    App <-. "notification" .- APNs
 ```
 
 How a change reaches everyone:
