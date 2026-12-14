@@ -68,6 +68,14 @@ Automatic deploys need the **Railway GitHub App** installed on this repo (GitHub
 Settings → Applications, "Only select repositories" → `chore-board`). Without it, Railway
 only builds when a service is created and never hears about later merges.
 
+"Wait for CI" waits for **every** check suite on the commit, not just GitHub Actions. A
+third-party GitHub App that opens a check suite and never finishes it (for example a Vercel
+install set to "All repositories" on an account where this repo has no Vercel project)
+blocks deploys forever, without any error. If merges stop deploying, list the suites with
+`gh api repos/greguchie/chore-board/commits/<sha>/check-suites --jq '.check_suites[] |
+"\(.app.slug) \(.status)"'` and remove the stuck app's access to this repo. The old
+commit's suite stays stuck, so redeploy it with `railway redeploy --service api --from-source`.
+
 - **Normally:** merging to `main` deploys automatically, but only after CI passes (Railway's
   "Wait for CI"), and only when files that affect the image change (`watchPatterns`, so
   iOS-only or docs-only commits don't redeploy).
