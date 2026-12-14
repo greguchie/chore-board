@@ -23,6 +23,8 @@ Migrations run automatically before the API starts. The API runs in production m
 (JSON logs, no `/docs`); data lives in Docker volumes and survives restarts.
 `docker compose down` stops everything (`-v` also deletes the data). Port 3000 must be
 free, so stop `npm run dev` first or use `API_PORT=3001 docker compose up -d`.
+The API is only reachable from this computer (`127.0.0.1`); set `API_BIND=0.0.0.0` to
+test from a phone on the same network.
 
 ## Scripts
 
