@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Chore Board API
-  version: 2.5.0
+  version: 2.5.1
   description: >
     REST API for chore-board: users, boards, board members and tasks.
     Most endpoints need a bearer access token from POST /auth/login.
@@ -16,6 +16,8 @@ info:
 servers:
   - url: http://localhost:3000
     description: Local development
+  - url: https://api-production-825b57a6.up.railway.app
+    description: Hosted on Railway (production; /docs is disabled there)
 security:
   - bearerAuth: []
 tags:
