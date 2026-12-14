@@ -38,7 +38,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 
 - `npm run dev`: API with watch. `npm run dev:test`: same with rate limits relaxed (use this for Newman/manual tests)
 - `npx tsc --noEmit`: type-check src. `npm run typecheck`: src + tests. `npm run build`: compile
-- `npm test`: Vitest unit + integration tests (needs Postgres; reads `.env`)
+- `npm test`: Vitest unit + integration tests (needs Postgres and Redis; reads `.env`). `npm run test:coverage`: same plus coverage (CI runs this; thresholds in `vitest.config.ts`). HTTP tests use `test/helpers/api.ts` (real app on a random port, fetch, cleans up its users). Task `assigneeId` is a **membership id** (`members.id`), not a user id
 - `npm run postman:build`, then `npm run test:api` (Newman; the API must be running via `dev:test`)
 - `npm run audit:prod`: prod dependency audit
 - Railway CLI (`railway`, logged in as Greg; project linked): `railway config plan|apply`, `railway logs --service api`, `railway service list`. Never print variable values.
@@ -79,7 +79,8 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
   - Step 4: iOS CI (CB-6.4), `.github/workflows/ios.yml`. Job `changes` (Linux) diffs the PR/push for `ios/` or the workflow file; job "iOS build + unit tests" (`macos-26`, Xcode 26.6, iPhone 17 Pro simulator OS=latest) runs only then, otherwise it's skipped, which counts as passing for a required check. Steps: resolve packages from `Package.resolved` only (cached in `.spm`), `xcodebuild test -only-testing:ChoreBoardTests` (154 tests: 151 pass, 3 StoreKit skipped on iOS 26), Release simulator build with `CODE_SIGNING_ALLOWED=NO`; `.xcresult` uploaded on failure. No secrets, no Apple account; template UI tests aren't run. GitHub's runners have no Xcode 27 yet (local is 27.2): keep the project openable in Xcode 26.x. "Detect iOS changes" and "iOS build + unit tests" are required checks on `main` too (CB-6.4.1), so four in all.
   - Step 5: graceful shutdown (CB-6.5). `src/shutdown.ts` (`createShutdown`, `closeHttpServer`) + `closeRealtime` (1001 to every WebSocket, 3s grace, then terminate) + `closePush`; `src/index.ts` handles SIGTERM/SIGINT: HTTP+WS, push, Redis QUIT, Postgres pool, 8s cap (Railway drainingSeconds is 10), second signal exits 1. Before: Node as PID 1 ignored SIGTERM, so deploys SIGKILLed it (137). `docker stop` now ~1s, exit 0. Vitest 39.
   - Step 6: `docs/phase-6-summary.md` (CB-6.6); PDF in Greg's summaries folder.
-- Phase 7 (next): see the plan in the claude.ai project (tests, README with architecture diagram, design-decisions doc, demo recording). AWS stays a stretch goal.
+- **Phase 7, polish and presentation: in progress.** Plan in the claude.ai project (tests, README with architecture diagram, design-decisions doc, demo recording). AWS stays a stretch goal.
+  - Step 1: core API tests (CB-7.1). `test/api-auth.test.ts` (14: sign-up, login without account enumeration, requireAuth, refresh rotation + reuse detection, logout) and `test/api-boards.test.ts` (21: roles, 404-not-403 for outsiders, invites, tasks, cache MISS/HIT/invalidation, members, free-plan limit) against the real app. Vitest 74; coverage 57% lines (routes 0% → 66%, auth middleware 92%), floor enforced in CI. Dev-only `npm audit` shows 19 advisories, all via Newman (unchanged from before; prod audit clean).
 
 ## Deferred
 

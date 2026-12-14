@@ -34,6 +34,8 @@ test from a phone on the same network.
 - `npm run dev` runs the app with auto-reload
 - `npm run build` compiles TypeScript to `dist/`
 - `npm start` runs the compiled build
+- `npm test` runs the Vitest unit and integration tests (needs Postgres and Redis; reads `.env`)
+- `npm run test:coverage` does the same with a coverage report (`coverage/index.html`); CI fails if coverage drops below the floor in `vitest.config.ts`
 
 ## Continuous integration
 

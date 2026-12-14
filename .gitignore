@@ -11,3 +11,6 @@ DerivedData/
 
 # Firebase config (per developer/project; see docs/telemetry.md)
 GoogleService-Info.plist
+
+# Vitest coverage report (npm run test:coverage)
+coverage/
