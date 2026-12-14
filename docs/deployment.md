@@ -64,6 +64,10 @@ the choice matters for security:
 
 ## Deploys
 
+Automatic deploys need the **Railway GitHub App** installed on this repo (GitHub →
+Settings → Applications, "Only select repositories" → `chore-board`). Without it, Railway
+only builds when a service is created and never hears about later merges.
+
 - **Normally:** merging to `main` deploys automatically, but only after CI passes (Railway's
   "Wait for CI"), and only when files that affect the image change (`watchPatterns`, so
   iOS-only or docs-only commits don't redeploy).
