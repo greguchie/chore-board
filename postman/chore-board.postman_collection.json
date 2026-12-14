@@ -886,7 +886,7 @@
             "url": "{{baseUrl}}/devices",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"environment\": \"simulator\"\n}"
+              "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"environment\": \"sandbox\"\n}"
             }
           },
           "event": [
@@ -895,7 +895,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.collectionVariables.set(\"deviceToken\", \"simulator-\" + pm.variables.replaceIn(\"{{$guid}}\").toLowerCase());"
+                  "const g = () => pm.variables.replaceIn(\"{{$guid}}\").replace(/-/g, \"\"); pm.collectionVariables.set(\"deviceToken\", g() + g());"
                 ]
               }
             },
@@ -933,7 +933,7 @@
             "url": "{{baseUrl}}/devices",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"environment\": \"simulator\"\n}"
+              "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"environment\": \"sandbox\"\n}"
             }
           },
           "event": [
@@ -1002,7 +1002,7 @@
             "url": "{{baseUrl}}/devices",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"environment\": \"simulator\"\n}"
+              "raw": "{\n  \"token\": \"{{deviceToken}}\",\n  \"environment\": \"sandbox\"\n}"
             }
           },
           "event": [
