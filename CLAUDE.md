@@ -81,6 +81,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
   - Step 6: `docs/phase-6-summary.md` (CB-6.6); PDF in Greg's summaries folder.
 - **Phase 7, polish and presentation: in progress.** Plan in the claude.ai project (tests, README with architecture diagram, design-decisions doc, demo recording). AWS stays a stretch goal.
   - Step 1: core API tests (CB-7.1). `test/api-auth.test.ts` (14: sign-up, login without account enumeration, requireAuth, refresh rotation + reuse detection, logout) and `test/api-boards.test.ts` (21: roles, 404-not-403 for outsiders, invites, tasks, cache MISS/HIT/invalidation, members, free-plan limit) against the real app. Vitest 74; coverage 57% lines (routes 0% → 66%, auth middleware 92%), floor enforced in CI. Dev-only `npm audit` shows 19 advisories, all via Newman (unchanged from before; prod audit clean).
+  - Step 2: README rewrite (CB-7.2): pitch, features, Mermaid architecture + PR-to-production diagrams, stack, security highlights, test table, run instructions (Docker / dev / iOS), scripts, docs index. Keep its numbers (tests, coverage) current.
 
 ## Deferred
 
