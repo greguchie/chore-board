@@ -83,6 +83,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
   - Step 1: core API tests (CB-7.1). `test/api-auth.test.ts` (14: sign-up, login without account enumeration, requireAuth, refresh rotation + reuse detection, logout) and `test/api-boards.test.ts` (21: roles, 404-not-403 for outsiders, invites, tasks, cache MISS/HIT/invalidation, members, free-plan limit) against the real app. Vitest 74; coverage 57% lines (routes 0% → 66%, auth middleware 92%), floor enforced in CI. Dev-only `npm audit` showed 19 advisories, all via Newman (prod audit clean).
   - Step 2: README rewrite (CB-7.2): pitch, features, Mermaid architecture + PR-to-production diagrams, stack, security highlights, test table, run instructions (Docker / dev / iOS), scripts, docs index. Keep its numbers (tests, coverage) current.
   - CB-7.1.1: dev audit 19 -> 6. Newman 6.2.3 is already the latest, so `overrides.newman` in package.json (scoped: the production tree is untouched) pins flatted 3.4.4, handlebars 4.7.10, jose 4.15.9, lodash 4.18.1, node-forge 1.4.4, qs 6.16.2, underscore 1.13.8, uuid 11.1.1. Accepted (reasons in SECURITY.md): `@faker-js/faker` 5 and `csv-parse` 4, whose fixes are breaking majors Newman can't use, plus newman and 3 postman-* packages flagged only through them. Never `npm audit fix --force` (it "fixes" by downgrading to newman 4.6.1).
+  - Step 3: `docs/design-decisions.md` (CB-7.3): 14 short decision records (problem, decision, rejected alternatives, cost), each checked against the code. Update it when a decision changes.
 
 ## Deferred
 
