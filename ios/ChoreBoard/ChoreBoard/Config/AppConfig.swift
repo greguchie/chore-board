@@ -5,7 +5,8 @@ enum AppConfig {
         #if DEBUG
         return URL(string: "http://localhost:3000")!
         #else
-        return URL(string: "https://api.example.com")! // replaced in Phase 6 (AWS)
+        // Hosted API on Railway (docs/deployment.md). Debug builds use the local server.
+        return URL(string: "https://api-production-825b57a6.up.railway.app")!
         #endif
     }()
 
