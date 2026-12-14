@@ -85,6 +85,31 @@ commit's suite stays stuck, so redeploy it with `railway redeploy --service api 
 - **Rollback:** Railway dashboard → `api` → Deployments → an earlier deploy → Redeploy.
   Migrations only move forward, so roll back code only when the schema is compatible.
 
+## Graceful shutdown
+
+On every deploy Railway sends the old instance SIGTERM and waits `drainingSeconds` (10 s)
+before SIGKILL; `docker stop` does the same. Until CB-6.5 nothing handled the signal, and
+Node running as PID 1 in a container (how Railway runs it: no `init`) ignores SIGTERM
+without a handler, so every deploy ended with a SIGKILL (exit 137) mid-request.
+
+`src/index.ts` now handles SIGTERM and SIGINT with `createShutdown` (`src/shutdown.ts`),
+which closes in dependency order within 8 s:
+
+1. **HTTP + WebSockets:** stop accepting connections; requests already running finish.
+   Every WebSocket gets close code **1001** ("going away"), and the iOS client reconnects
+   with backoff, landing on the new instance. Clients that don't answer within 3 s are cut off.
+2. **Push:** close any HTTP/2 session to APNs.
+3. **Redis:** `QUIT` after pending replies (presence updates), or just disconnect if it's down.
+4. **Postgres:** end the pool.
+
+A failing step is logged and the rest still run. Past 8 s, or on a second signal, it exits 1.
+Verified locally: `docker stop` takes about 1 s with exit 0 (before: SIGKILL, 137), and the
+logs show `Shutting down`, each step `Closed`, then `Shutdown complete`.
+
+One known limit: a request sent on an idle keep-alive connection at the exact moment it
+closes can be reset. On Railway, the edge has already moved traffic to the new deployment
+by then; on a single machine there's nowhere else for it to go.
+
 ## Free-plan limits worth knowing
 
 - 3 services (all used), 0.5 GB RAM per service, 0.5 GB of volume.

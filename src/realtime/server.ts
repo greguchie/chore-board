@@ -16,6 +16,9 @@ const MAX_SUBSCRIPTIONS_PER_CONNECTION = 50;
 
 // Close codes 4000-4999 are reserved for apps to define their own meanings.
 export const CLOSE_TOKEN_EXPIRED = 4001;
+// Standard code 1001 "going away": the server is shutting down. Clients reconnect
+// (with backoff), which lands them on the new instance during a deploy.
+export const CLOSE_GOING_AWAY = 1001;
 
 type Client = WebSocket & {
   isAlive: boolean;
@@ -277,4 +280,22 @@ export function attachRealtime(server: Server) {
   });
 
   return wss;
+}
+
+/**
+ * Shutdown: ask every client to close with 1001, then close the server (which stops the
+ * heartbeat and the Redis event subscriber once the last client is gone). A client that
+ * hasn't finished the closing handshake within graceMs is cut off.
+ */
+export async function closeRealtime(wss: WebSocketServer, graceMs = 3000): Promise<void> {
+  for (const ws of wss.clients) ws.close(CLOSE_GOING_AWAY, 'Server shutting down');
+  const closed = new Promise<void>((resolve) => wss.close(() => resolve()));
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, graceMs);
+  });
+  await Promise.race([closed, timedOut]);
+  clearTimeout(timer);
+  for (const ws of wss.clients) ws.terminate();
+  await closed;
 }
