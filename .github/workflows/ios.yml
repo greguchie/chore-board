@@ -1,0 +1,115 @@
+# Builds the iOS app and runs its unit tests on a GitHub-hosted Mac, for every pull request
+# and push to main that changes ios/ (or this file).
+#   changes: a cheap Linux job that decides whether anything under ios/ changed.
+#   ios:     the Mac job. Skipped when nothing changed; GitHub counts a skipped job as
+#            passing, so it can still be a required check without slowing backend-only PRs.
+# No secrets and no Apple account: simulator builds need no signing certificate, and
+# Firebase stays off because GoogleService-Info.plist is git-ignored.
+name: iOS
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect iOS changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.diff.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          # A new branch pushed to main has no "before" commit: build to be safe.
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed=$(git diff --name-only "$BASE...$HEAD")
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(ios/|\.github/workflows/ios\.yml$)'; then
+            echo "ios=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ios=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  ios:
+    name: iOS build + unit tests
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      PROJECT: ios/ChoreBoard/ChoreBoard.xcodeproj
+      SCHEME: ChoreBoard
+      SPM_DIR: ${{ github.workspace }}/.spm
+      # The unit-test target needs iOS 26.4+, which the runner's Xcode 26.6 provides.
+      DESTINATION: platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26.6
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          xcodebuild -version
+
+      # Swift packages (Firebase and its dependencies) are cached by Package.resolved.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .spm
+          key: spm-${{ runner.os }}-${{ hashFiles('ios/ChoreBoard/ChoreBoard.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      - name: Resolve Swift packages
+        run: >
+          xcodebuild -resolvePackageDependencies
+          -project "$PROJECT" -scheme "$SCHEME"
+          -clonedSourcePackagesDirPath "$SPM_DIR"
+          -onlyUsePackageVersionsFromResolvedFile
+
+      - name: Unit tests (Debug, simulator)
+        run: >
+          xcodebuild test
+          -project "$PROJECT" -scheme "$SCHEME"
+          -destination "$DESTINATION"
+          -only-testing:ChoreBoardTests
+          -clonedSourcePackagesDirPath "$SPM_DIR"
+          -onlyUsePackageVersionsFromResolvedFile
+          -skipMacroValidation -skipPackagePluginValidation
+          -resultBundlePath build/UnitTests.xcresult
+
+      # Release is what ships (it points at the live Railway API), so make sure it compiles.
+      - name: Release build (simulator, unsigned)
+        run: >
+          xcodebuild build
+          -project "$PROJECT" -scheme "$SCHEME"
+          -configuration Release
+          -destination "generic/platform=iOS Simulator"
+          -clonedSourcePackagesDirPath "$SPM_DIR"
+          -onlyUsePackageVersionsFromResolvedFile
+          -skipMacroValidation -skipPackagePluginValidation
+          CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-unit-tests-xcresult
+          path: build/UnitTests.xcresult
+          retention-days: 7
