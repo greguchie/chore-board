@@ -9,6 +9,21 @@ npm install
 npm run dev
 ```
 
+## Run with Docker
+
+The whole backend (API, PostgreSQL 18, Redis 8) with one command. Needs Docker Desktop.
+
+```bash
+cp .env.example .env    # set JWT_ACCESS_SECRET and POSTGRES_PASSWORD (see the comments)
+docker compose up --build -d
+curl localhost:3000/health
+```
+
+Migrations run automatically before the API starts. The API runs in production mode
+(JSON logs, no `/docs`); data lives in Docker volumes and survives restarts.
+`docker compose down` stops everything (`-v` also deletes the data). Port 3000 must be
+free, so stop `npm run dev` first or use `API_PORT=3001 docker compose up -d`.
+
 ## Scripts
 
 - `npm run dev` runs the app with auto-reload
@@ -34,5 +49,5 @@ Requires PostgreSQL. Create the database and apply migrations:
 ```bash
 createdb chore_board
 cp .env.example .env
-npm run migrate up
+npm run migrate -- up
 ```

@@ -1,0 +1,80 @@
+# The whole backend in containers: PostgreSQL 18, Redis 8, a one-off migration job and the API.
+#   docker compose up --build -d     start (or rebuild) everything
+#   docker compose logs -f api       follow the API's JSON logs
+#   docker compose down              stop (data is kept in named volumes; add -v to wipe it)
+# Secrets come from .env in this folder (see .env.example), never from this file.
+
+name: chore-board
+
+x-database-url: &database-url postgres://chore_board:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/chore_board
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: chore_board
+      POSTGRES_DB: chore_board
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      # PostgreSQL 18 images keep data under /var/lib/postgresql/<major>/docker.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chore_board -d chore_board"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    # Not published to the host: only the API talks to it (Homebrew Postgres keeps 5432).
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build: .
+    # tini as PID 1, so `docker compose stop` (SIGTERM) actually stops Node.
+    init: true
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PUSH_DRIVER: log
+      RATE_LIMIT_API_MAX: ${RATE_LIMIT_API_MAX:-300}
+      RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-5}
+      RATE_LIMIT_SIGNUP_MAX: ${RATE_LIMIT_SIGNUP_MAX:-10}
+    ports:
+      # Stop `npm run dev` first, or pick another host port: API_PORT=3001 docker compose up -d
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
