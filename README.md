@@ -49,7 +49,7 @@ flowchart TB
     App -. "events, crashes" .-> Firebase
     AppStore -- "server notifications<br/>(renewals, refunds)" --> API
     API -- "push to assignee" --> APNs
-    APNs -. "notification" .-> App
+    App <-. "notification" .- APNs
 ```
 
 How a change reaches everyone:
