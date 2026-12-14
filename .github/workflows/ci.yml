@@ -73,8 +73,8 @@ jobs:
           npx node-pg-migrate up
           npx node-pg-migrate down 0
           npx node-pg-migrate up
-      - name: Unit and integration tests (Vitest)
-        run: npm test
+      - name: Unit and integration tests with coverage (Vitest)
+        run: npm run test:coverage
       - name: Production dependency audit
         run: npm run audit:prod
       - name: OpenAPI lint (Redocly)
