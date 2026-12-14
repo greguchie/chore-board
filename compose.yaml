@@ -64,8 +64,10 @@ services:
       RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-5}
       RATE_LIMIT_SIGNUP_MAX: ${RATE_LIMIT_SIGNUP_MAX:-10}
     ports:
-      # Stop `npm run dev` first, or pick another host port: API_PORT=3001 docker compose up -d
-      - "${API_PORT:-3000}:3000"
+      # Only this Mac can reach it (not other devices on the Wi-Fi); set API_BIND=0.0.0.0
+      # to test from a physical device on the LAN. Stop `npm run dev` first, or pick
+      # another host port: API_PORT=3001 docker compose up -d
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-3000}:3000"
     depends_on:
       postgres:
         condition: service_healthy

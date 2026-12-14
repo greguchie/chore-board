@@ -15,7 +15,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 5. End every report with a checklist: **Done / In progress / Next**.
 6. Treat it like a real job: one Jira-style ticket per feature (`CB-<phase>.<n> – title`), one feature branch and one PR per feature, with a good PR description (what, why, how verified). Main is branch-protected: always go through a PR (`gh pr create`, then `gh pr merge --squash --delete-branch` once checks pass).
 7. Run `git status --short` before every commit, and make sure everything intended is staged. (PR #26 once merged only part of a change because files weren't staged.)
-8. Never put secrets, API keys or tokens in code, commits, logs or examples. Use env vars (`.env`, plus documented keys in `.env.example`).
+8. Never put secrets, API keys, tokens or personal data (emails, home paths, LAN IPs) in code, commits, logs or examples. This repo commits as Greg's GitHub noreply address (repo-level `user.email`); don't change it. Use env vars (`.env`, plus documented keys in `.env.example`).
 9. Keep code modern and idiomatic: TypeScript strict mode and ESM; Swift concurrency (async/await) and MVVM. Prefer simple over clever.
 10. If a request conflicts with the plan or the fixed stack, explain the tradeoff before doing it.
 11. **At the end of each phase**, write `docs/phase-<N>-summary.md` covering: what was achieved; the job-description skills demonstrated, mapped to the step where each was used; 3 interview talking points; and resume bullets. Greg also gets a polished version in his claude.ai project.
@@ -41,7 +41,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 - `npm test`: Vitest unit + integration tests (needs Postgres; reads `.env`)
 - `npm run postman:build`, then `npm run test:api` (Newman; the API must be running via `dev:test`)
 - `npm run audit:prod`: prod dependency audit
-- Docker (Docker Desktop; CLI at `/usr/local/bin/docker`): `docker compose up --build -d` runs API + Postgres + Redis (migrations first, API on port 3000 in production mode, so no `/docs` and simulator push tokens are refused). Needs `POSTGRES_PASSWORD` and `JWT_ACCESS_SECRET` in `.env`. Newman works against it: `RATE_LIMIT_API_MAX=10000 RATE_LIMIT_LOGIN_MAX=1000 RATE_LIMIT_SIGNUP_MAX=1000 docker compose up -d`. Stop the dev server first (port 3000) or set `API_PORT`.
+- Docker (Docker Desktop; CLI at `/usr/local/bin/docker`): `docker compose up --build -d` runs API + Postgres + Redis (migrations first, API on port 3000 in production mode, so no `/docs` and simulator push tokens are refused). Needs `POSTGRES_PASSWORD` and `JWT_ACCESS_SECRET` in `.env`. Newman works against it: `RATE_LIMIT_API_MAX=10000 RATE_LIMIT_LOGIN_MAX=1000 RATE_LIMIT_SIGNUP_MAX=1000 docker compose up -d`. Stop the dev server first (port 3000) or set `API_PORT`. The port is bound to 127.0.0.1 (CB-6.1.1); `API_BIND=0.0.0.0` opens it to the LAN.
 - `brew services list`: Postgres and Redis must both be `started`
 - iOS needs `ios/ChoreBoard/ChoreBoard/GoogleService-Info.plist` (git-ignored) for Firebase; it builds and runs without it, sending nothing
 - iOS: `xcodebuild test -project ios/ChoreBoard/ChoreBoard.xcodeproj -scheme ChoreBoard -destination 'platform=iOS Simulator,name=<an available iPhone>'` (the test target needs iOS 26.x; check `xcrun simctl list devices available`)
