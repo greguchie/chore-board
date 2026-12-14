@@ -68,17 +68,15 @@ REST is always the source of truth; the socket only says "something changed". Mo
 ### From pull request to production
 
 ```mermaid
-flowchart LR
-    PR["Pull request"] --> Checks{"4 required checks"}
-    Checks -->|"backend: typecheck, migrations,<br/>Vitest + coverage, audit, OpenAPI lint"| OK
-    Checks -->|"Docker image +<br/>Newman API tests"| OK
-    Checks -->|"iOS unit tests + Release build<br/>(only when ios/ changes)"| OK
-    OK["All green"] --> Merge["Squash-merge to main"]
-    Merge --> CI["CI on main"]
-    CI --> Build["Railway builds<br/>the Dockerfile"]
-    Build --> Migrate["Run migrations"]
-    Migrate --> Health["New instance passes /health"]
-    Health --> Drain["Old instance gets SIGTERM<br/>and shuts down cleanly"]
+flowchart TB
+    PR["Pull request"] --> B["Backend checks<br/>typecheck · migrations · Vitest + coverage<br/>dependency audit · OpenAPI lint"]
+    PR --> D["Docker image<br/>+ Newman API tests"]
+    PR --> I["iOS unit tests + Release build<br/>(skipped unless ios/ changed)"]
+    B & D & I --> M["All 4 required checks green:<br/>squash-merge to main"]
+    M --> R["Railway waits for CI on main,<br/>then builds the Dockerfile"]
+    R --> Mg["Runs database migrations"]
+    Mg --> H["New instance passes /health"]
+    H --> S["Old instance gets SIGTERM<br/>and shuts down cleanly"]
 ```
 
 The whole Railway setup (services, volume, variables, health checks) is code in
