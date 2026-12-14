@@ -68,6 +68,12 @@ Automatic deploys need the **Railway GitHub App** installed on this repo (GitHub
 Settings → Applications, "Only select repositories" → `chore-board`). Without it, Railway
 only builds when a service is created and never hears about later merges.
 
+Installing the app later isn't enough by itself: Railway also needs a **deploy trigger**
+for the service (repository + branch + Wait for CI). A service connected before the app was
+installed has none, so merges are silently ignored. Re-running `railway config apply`
+creates it from `.railway/railway.ts`. If `railway config plan` ever shows
+`source.checkSuites (null → true)`, the trigger is missing: apply again.
+
 "Wait for CI" waits for **every** check suite on the commit, not just GitHub Actions. A
 third-party GitHub App that opens a check suite and never finishes it (for example a Vercel
 install set to "All repositories" on an account where this repo has no Vercel project)
