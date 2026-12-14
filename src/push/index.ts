@@ -15,6 +15,9 @@ const logSender: PushSender = {
   },
 };
 
+// Open HTTP/2 sessions to Apple (apns driver only), closed on shutdown.
+let closeSender: () => void = () => {};
+
 function makeSender(): (device: Device) => PushSender {
   switch (config.PUSH_DRIVER) {
     case "simulator": {
@@ -29,6 +32,7 @@ function makeSender(): (device: Device) => PushSender {
         privateKey: config.APNS_PRIVATE_KEY!.replaceAll("\\n", "\n"),
         bundleId: config.APNS_BUNDLE_ID,
       });
+      closeSender = () => apns.close();
       return (device) => (device.environment === "simulator" ? logSender : apns);
     }
     case "log":
@@ -37,6 +41,11 @@ function makeSender(): (device: Device) => PushSender {
 }
 
 const senderFor = makeSender();
+
+/** Shutdown: close any open connection to Apple. */
+export function closePush(): void {
+  closeSender();
+}
 
 /** Sends to every device the user has registered, and forgets devices Apple says are gone. */
 export async function sendToUser(userId: string, message: PushMessage): Promise<Record<SendResult, number>> {
