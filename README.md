@@ -29,32 +29,28 @@ API** with PostgreSQL and Redis, tested and deployed by CI to a live server.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Phone["iPhone: SwiftUI app (MVVM)"]
-        UI["Views + ViewModels"]
-        Cache[("SwiftData<br/>offline cache")]
-        KC[("Keychain<br/>tokens")]
+        direction LR
+        Cache[("SwiftData<br/>offline cache")] --- UI["Views + ViewModels"] --- KC[("Keychain<br/>tokens")]
     end
 
-    subgraph Railway["Railway (production)"]
-        API["Node.js API<br/>Express 5 + ws"]
-        PG[("PostgreSQL 18<br/>source of truth")]
-        RD[("Redis 8<br/>cache · pub/sub · presence")]
-    end
-
-    APNs["Apple Push<br/>Notification service"]
     AppStore["App Store<br/>(StoreKit 2)"]
     Firebase["Firebase<br/>Analytics + Crashlytics"]
 
-    UI -- "HTTPS REST<br/>(JWT bearer)" --> API
-    UI <-->|"WSS /ws<br/>live events"| API
+    subgraph Railway["Railway (production)"]
+        direction LR
+        PG[("PostgreSQL 18<br/>source of truth")] --- API["Node.js API<br/>Express 5 + ws"] --- RD[("Redis 8<br/>cache · pub/sub · presence")]
+    end
+
+    APNs["Apple Push Notification service"]
+
+    UI -- "HTTPS REST (JWT)<br/>+ WSS /ws live events" --> API
     UI -- "buy / restore" --> AppStore
     UI -. "events, crashes" .-> Firebase
-    API --> PG
-    API --> RD
-    API -- "push to assignee" --> APNs
-    APNs -.-> Phone
     AppStore -- "server notifications<br/>(renewals, refunds)" --> API
+    API -- "push to assignee" --> APNs
+    APNs -. "notification" .-> Phone
 ```
 
 How a change reaches everyone:
