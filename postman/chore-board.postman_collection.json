@@ -1475,6 +1475,109 @@
               }
             }
           ]
+        },
+        {
+          "name": "A forged App Store notification is refused (no login needed)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/appstore/notifications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"signedPayload\": \"eyJhbGciOiJFUzI1NiJ9.e30.c2ln\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"invalid_notification\", () => { pm.expect(pm.response.json().code).to.eql(\"invalid_notification\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "An App Store notification without a payload is refused",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/appstore/notifications",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "An App Store notification over 64 KB is refused",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/appstore/notifications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"signedPayload\": \"{{hugePayload}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"hugePayload\", \"a\".repeat(70000));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status is 413\", () => pm.response.to.have.status(413));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

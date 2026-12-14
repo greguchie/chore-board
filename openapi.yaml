@@ -1,13 +1,14 @@
 openapi: 3.0.3
 info:
   title: Chore Board API
-  version: 2.4.0
+  version: 2.5.0
   description: >
     REST API for chore-board: users, boards, board members and tasks.
     Most endpoints need a bearer access token from POST /auth/login.
     Board data is only visible to members of that board (others get 404),
     and some actions need the owner or admin role (others get 403).
-    JSON bodies are limited to 10 KB, and requests are rate limited per IP.
+    JSON bodies are limited to 10 KB (64 KB for App Store notifications),
+    and requests are rate limited per IP.
 
 
     Live updates use a WebSocket at `/ws` (see the Realtime tag and the
@@ -594,6 +595,56 @@ paths:
               schema: { $ref: "#/components/schemas/Entitlements" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /appstore/notifications:
+    post:
+      tags: [Plans]
+      operationId: receiveAppStoreNotification
+      summary: App Store Server Notifications v2 (called by Apple)
+      description: >
+        The App Store Server Notifications URL in App Store Connect. Apple
+        calls it whenever a subscription changes (DID_RENEW, EXPIRED, REFUND,
+        REVOKE, REFUND_REVERSED, DID_FAIL_TO_RENEW with a billing grace
+        period, ...). No login: the body is a JWS signed by Apple, verified
+        like a transaction (chain to Apple Root CA - G3, ES256, bundle id,
+        environment), including the transaction and renewal info inside it.
+        The server stores Apple's view of the subscription, so plans stay
+        correct even if the app is never opened again. Notifications are
+        de-duplicated by `notificationUUID`, and one delivered late can't undo
+        a newer one. Apple retries anything but a 2xx, so a repeat or a
+        notification with nothing to change (a TEST notification, an account
+        that no longer exists) still gets 200.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signedPayload]
+              properties:
+                signedPayload: { type: string, maxLength: 60000, description: JWS signed by the App Store }
+      responses:
+        "200":
+          description: Received (applied, a repeat, or nothing to change)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [received]
+                properties:
+                  received: { type: boolean, enum: [true] }
+        "400":
+          description: "Missing body or not verifiable (`code: invalid_notification`)"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "500":
+          description: Couldn't be stored; Apple retries later
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /subscriptions:
     post:
       tags: [Plans]
@@ -607,8 +658,10 @@ paths:
         in its `appAccountToken`, which the app sets to the user's id.
         Re-sending is safe: older transactions never shorten a subscription,
         and a refund can't be undone by replaying the transaction from before it.
-        Currently only Xcode-signed test purchases are trusted (development);
-        App Store and Sandbox purchases need the paid developer account.
+        Production and Sandbox transactions must chain to Apple Root CA - G3
+        (via Apple's intermediate and App Store signing certificates).
+        Xcode-signed test purchases are trusted in development only.
+        Restore Purchases uses this endpoint too, once per active subscription.
       requestBody:
         required: true
         content:
@@ -1036,7 +1089,9 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: When the active subscription ends unless it renews
+          description: >
+            When the active subscription ends unless it renews, including any
+            billing grace period (Apple retrying a failed payment)
 
     RegisterDevice:
       type: object

@@ -50,6 +50,14 @@ struct BoardsListView: View {
                 }
             }
             .sheet(isPresented: $showPaywall) { PaywallView() }
+            // Restore from the account menu (the paywall shows its own result).
+            .alert("Restore Purchases",
+                   isPresented: Binding(get: { !showPaywall && plan?.restoreMessage != nil },
+                                        set: { if !$0 { plan?.restoreMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(plan?.restoreMessage ?? "")
+            }
             // Owned-board count changed (created, deleted, removed live): update the plan.
             .onChange(of: viewModel.boards.count) {
                 Task { await plan?.refresh() }
@@ -184,6 +192,10 @@ struct BoardsListView: View {
                         Label("Premium", systemImage: "checkmark.seal.fill")
                     } else {
                         Button("Upgrade to Premium", systemImage: "sparkles") { showPaywall = true }
+                        Button("Restore Purchases", systemImage: "arrow.clockwise") {
+                            Task { await plan.restore() }
+                        }
+                        .disabled(plan.isRestoring)
                     }
                 }
             }

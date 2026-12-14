@@ -15,7 +15,8 @@ struct PaywallView: View {
         }
         .subscriptionStoreButtonLabel(.multiline)
         .storeButton(.visible, for: .cancellation)
-        // Restoring purchases arrives with renewals and refunds in the next step.
+        // Our own Restore button (in the header) also gets the server to record
+        // what it restores; the built-in one would only re-sync StoreKit.
         .storeButton(.hidden, for: .restorePurchases)
         // Ties the purchase to this account; the server only accepts it for this user.
         .inAppPurchaseOptions { _ in
@@ -37,6 +38,15 @@ struct PaywallView: View {
         } message: {
             Text(plan.purchaseMessage ?? "")
         }
+        .alert("Restore Purchases",
+               isPresented: Binding(get: { plan.restoreMessage != nil },
+                                    set: { if !$0 { plan.restoreMessage = nil } })) {
+            Button("OK", role: .cancel) {
+                if plan.isPremium { dismiss() }
+            }
+        } message: {
+            Text(plan.restoreMessage ?? "")
+        }
     }
 
     private var header: some View {
@@ -56,6 +66,17 @@ struct PaywallView: View {
                     .padding(.vertical, 6)
                     .background(.tint.opacity(0.12), in: Capsule())
             }
+            Button {
+                Task { await plan.restore() }
+            } label: {
+                if plan.isRestoring {
+                    ProgressView()
+                } else {
+                    Text("Restore Purchases")
+                }
+            }
+            .font(.footnote)
+            .disabled(plan.isRestoring || session.currentUser == nil)
         }
         .padding()
     }

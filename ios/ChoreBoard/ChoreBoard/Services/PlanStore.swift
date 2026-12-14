@@ -9,20 +9,29 @@ import StoreKit
 /// records it. Only then do we call `finish()`. If the server can't be reached,
 /// the transaction stays unfinished and StoreKit hands it back on the next
 /// launch, so a purchase can't get lost.
+///
+/// The server also hears about renewals, refunds and expiry straight from
+/// Apple (App Store Server Notifications), so `refresh()` is enough to pick
+/// those up.
 @MainActor
 @Observable
 final class PlanStore {
     private(set) var entitlements: Entitlements?
     /// Something to tell the user about the last purchase.
     var purchaseMessage: String?
+    /// The outcome of the last Restore Purchases, to show the user.
+    var restoreMessage: String?
+    private(set) var isRestoring = false
 
     @ObservationIgnored private let service: any PlanProviding
+    @ObservationIgnored private let history: PurchaseHistory
     @ObservationIgnored private var updatesTask: Task<Void, Never>?
     /// Transactions only go to the server while someone is logged in.
     @ObservationIgnored private var isActive = false
 
-    init(service: any PlanProviding) {
+    init(service: any PlanProviding, history: PurchaseHistory = .appStore) {
         self.service = service
+        self.history = history
     }
 
     var isPremium: Bool { entitlements?.plan == .premium }
@@ -46,6 +55,7 @@ final class PlanStore {
         isActive = false
         entitlements = nil
         purchaseMessage = nil
+        restoreMessage = nil
     }
 
     func refresh() async {
@@ -118,4 +128,74 @@ final class PlanStore {
             return false
         }
     }
+
+    // MARK: Restore
+
+    enum RestoreOutcome: Equatable {
+        case restored, nothingToRestore, cancelled, failed
+    }
+
+    /// Restore Purchases: for a new phone, a reinstall, or a purchase the server
+    /// never received. Asks the App Store for this Apple Account's purchases,
+    /// then has the server verify and record each active Premium subscription.
+    @discardableResult
+    func restore() async -> RestoreOutcome {
+        guard isActive, !isRestoring else { return .failed }
+        isRestoring = true
+        defer { isRestoring = false }
+        restoreMessage = nil
+
+        do {
+            try await history.sync()   // may ask the user to sign in to the App Store
+        } catch StoreKitError.userCancelled {
+            return .cancelled
+        } catch {
+            restoreMessage = "Couldn't reach the App Store. Check your connection and try again."
+            return .failed
+        }
+
+        var problem: String?
+        for jws in await history.activeSubscriptions() {
+            do {
+                entitlements = try await service.submit(signedTransaction: jws)
+            } catch APIError.forbidden(let message), APIError.invalidInput(let message) {
+                problem = message   // e.g. bought while logged in to another Chore Board account
+            } catch {
+                problem = "Couldn't reach Chore Board to restore your purchase. Try again in a moment."
+            }
+        }
+        await refresh()   // the server may already know from Apple
+
+        if isPremium {
+            restoreMessage = "Premium is active on this account."
+            return .restored
+        }
+        if let problem {
+            restoreMessage = problem
+            return .failed
+        }
+        restoreMessage = "No active Premium subscription was found for this Apple Account."
+        return .nothingToRestore
+    }
+}
+
+/// The App Store side of Restore Purchases. Tests use a fake.
+nonisolated struct PurchaseHistory: Sendable {
+    /// Re-syncs this device with the App Store (AppStore.sync()).
+    var sync: @Sendable () async throws -> Void
+    /// The signed transactions (JWS) of the Premium subscriptions currently active for this Apple Account.
+    var activeSubscriptions: @Sendable () async -> [String]
+
+    static let appStore = PurchaseHistory(
+        sync: { try await AppStore.sync() },
+        activeSubscriptions: {
+            let premium: Set<String> = [StoreProducts.premiumMonthly, StoreProducts.premiumYearly]
+            var signed: [String] = []
+            for await result in Transaction.currentEntitlements {
+                guard case .verified(let transaction) = result, premium.contains(transaction.productID) else { continue }
+                signed.append(result.jwsRepresentation)
+            }
+            return signed
+        }
+    )
 }

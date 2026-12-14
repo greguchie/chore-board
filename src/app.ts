@@ -12,6 +12,7 @@ import {
   loginLimiter,
   signupLimiter,
 } from "./middleware/rateLimit.js";
+import { appStoreRouter } from "./routes/appstore.js";
 import { authRouter } from "./routes/auth.js";
 import { boardsRouter } from "./routes/boards.js";
 import { boardInvitesRouter, invitesRouter } from "./routes/invites.js";
@@ -46,6 +47,11 @@ app.use(httpLogger);
 // Everything else: full security headers + a global rate limit.
 app.use(helmet());
 app.use(apiLimiter);
+
+// App Store Server Notifications: called by Apple, authenticated by Apple's
+// signature (no login). A notification nests three certificate chains and two
+// signed payloads, so it gets a bigger body cap than the rest of the API.
+app.use("/appstore", express.json({ limit: "64kb" }), appStoreRouter);
 
 // JSON bodies only, capped at 10 KB. Nothing in this API needs more,
 // and a cap stops oversized requests from tying up the server.

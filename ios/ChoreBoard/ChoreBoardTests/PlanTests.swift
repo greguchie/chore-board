@@ -258,3 +258,93 @@ struct StoreKitPurchaseTests {
         #expect(await unfinishedCount() == 0)
     }
 }
+
+extension PurchaseHistory {
+    /// An App Store that answers right away with these active subscriptions.
+    static func fake(_ signed: [String] = [], syncError: (any Error)? = nil) -> PurchaseHistory {
+        PurchaseHistory(
+            sync: { if let syncError { throw syncError } },
+            activeSubscriptions: { signed }
+        )
+    }
+}
+
+@MainActor
+struct RestorePurchasesTests {
+    private let service = FakePlanService()
+
+    private func activeStore(_ history: PurchaseHistory) async -> PlanStore {
+        let plan = PlanStore(service: service, history: history)
+        await plan.activate()
+        return plan
+    }
+
+    @Test func activeSubscriptionsAreSentToTheServer() async {
+        let plan = await activeStore(.fake(["jws-1"]))
+
+        let outcome = await plan.restore()
+
+        #expect(outcome == .restored)
+        #expect(service.submitted == ["jws-1"])
+        #expect(plan.isPremium)
+        #expect(plan.restoreMessage == "Premium is active on this account.")
+        #expect(!plan.isRestoring)
+    }
+
+    @Test func nothingToRestoreSaysSo() async {
+        let plan = await activeStore(.fake([]))
+
+        let outcome = await plan.restore()
+
+        #expect(outcome == .nothingToRestore)
+        #expect(!plan.isPremium)
+        #expect(plan.restoreMessage?.contains("No active Premium subscription") == true)
+    }
+
+    @Test func premiumTheServerAlreadyKnowsAboutCountsAsRestored() async {
+        // Apple told the server directly (App Store Server Notification); nothing left to send.
+        let plan = await activeStore(.fake([]))
+        service.current = .sample(.premium)
+
+        #expect(await plan.restore() == .restored)
+        #expect(service.submitted.isEmpty)
+    }
+
+    @Test func cancellingTheAppStoreSignInChangesNothing() async {
+        let plan = await activeStore(.fake(["jws-1"], syncError: StoreKitError.userCancelled))
+
+        #expect(await plan.restore() == .cancelled)
+        #expect(service.submitted.isEmpty)
+        #expect(plan.restoreMessage == nil)
+    }
+
+    @Test func appStoreUnreachableExplainsIt() async {
+        let plan = await activeStore(.fake(["jws-1"], syncError: URLError(.notConnectedToInternet)))
+
+        #expect(await plan.restore() == .failed)
+        #expect(plan.restoreMessage?.contains("Couldn't reach the App Store") == true)
+    }
+
+    @Test func anotherAccountsSubscriptionIsExplained() async {
+        let plan = await activeStore(.fake(["jws-1"]))
+        service.error = APIError.forbidden("This purchase belongs to a different account")
+
+        #expect(await plan.restore() == .failed)
+        #expect(plan.restoreMessage == "This purchase belongs to a different account")
+    }
+
+    @Test func nothingHappensWhileLoggedOut() async {
+        let plan = PlanStore(service: service, history: .fake(["jws-1"]))   // never activated
+
+        #expect(await plan.restore() == .failed)
+        #expect(service.submitted.isEmpty)
+        #expect(plan.restoreMessage == nil)
+    }
+
+    @Test func resetForgetsTheRestoreMessage() async {
+        let plan = await activeStore(.fake([]))
+        await plan.restore()
+        plan.reset()
+        #expect(plan.restoreMessage == nil)
+    }
+}
