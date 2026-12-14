@@ -1,5 +1,7 @@
 # chore-board
 
+[![CI](https://github.com/greguchie/chore-board/actions/workflows/ci.yml/badge.svg)](https://github.com/greguchie/chore-board/actions/workflows/ci.yml)
+
 A chore-tracking app built with Node.js and TypeScript.
 
 ## Getting started

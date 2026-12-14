@@ -1,0 +1,121 @@
+# Runs on every pull request and every push to main.
+#   backend: type check, build, migrations, Vitest (real Postgres + Redis), dependency
+#            audit, OpenAPI lint, and a check that the Postman collection is up to date.
+#   docker:  builds the images, starts the compose stack, runs Newman against it.
+# No repository secrets are needed: every credential is a throwaway made at run time.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Read-only token: this workflow never writes to the repo.
+permissions:
+  contents: read
+
+# A new push to a PR cancels that PR's older run; runs on main always finish.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "24"
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: chore_board
+          POSTGRES_DB: chore_board
+          # Throwaway database that only exists inside this job: no password needed.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U chore_board -d chore_board"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://chore_board@localhost:5432/chore_board
+      REDIS_URL: redis://localhost:6379
+      LOG_LEVEL: warn
+    steps:
+      # Actions are pinned to full commit SHAs (tag in the comment) so a moved tag can't change what runs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Generate a throwaway JWT secret
+        run: |
+          secret="$(openssl rand -base64 48)"
+          echo "::add-mask::$secret"
+          echo "JWT_ACCESS_SECRET=$secret" >> "$GITHUB_ENV"
+      - name: Type check (src + tests)
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+      - name: Migrations (up, down, up)
+        run: |
+          npx node-pg-migrate up
+          npx node-pg-migrate down 0
+          npx node-pg-migrate up
+      - name: Unit and integration tests (Vitest)
+        run: npm test
+      - name: Production dependency audit
+        run: npm run audit:prod
+      - name: OpenAPI lint (Redocly)
+        run: npx --yes @redocly/cli@2.92.0 lint openapi.yaml
+      - name: Postman collection matches its generator
+        run: |
+          npm run postman:build
+          git diff --exit-code -- postman/ || { echo "::error::Run 'npm run postman:build' and commit the result"; exit 1; }
+
+  docker:
+    name: Docker image + API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci # for Newman
+      - name: Throwaway .env for compose
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "JWT_ACCESS_SECRET=$(openssl rand -base64 48)"
+          } > .env
+      - name: Build images
+        run: docker compose build
+      - name: Start the stack
+        env:
+          RATE_LIMIT_API_MAX: "10000"
+          RATE_LIMIT_LOGIN_MAX: "1000"
+          RATE_LIMIT_SIGNUP_MAX: "1000"
+        run: docker compose up -d --wait --wait-timeout 120 api
+      - name: API tests (Newman) against the containers
+        run: npm run test:api
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v
