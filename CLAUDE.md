@@ -23,7 +23,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 ## Fixed stack (don't swap without asking)
 
 - Backend: Node.js + TypeScript, Express 5, zod, pino logging, jose JWTs
-- DB: PostgreSQL 18 (Homebrew, database `chore_board`), migrations with node-pg-migrate (`npm run migrate`)
+- DB: PostgreSQL 18 (Homebrew, database `chore_board`), migrations with node-pg-migrate (`npm run migrate -- up`)
 - Redis (Homebrew, ioredis) for caching, pub/sub and presence
 - Real-time: `ws` WebSocket server at `/ws`
 - iOS: SwiftUI in `ios/ChoreBoard` (bundle ID `com.greguchie.ChoreBoard`, min iOS 17.6), MVVM, async/await APIClient, Keychain tokens, SwiftData offline cache, `choreboard://` URL scheme, one UIKit-bridged component (share sheet)
@@ -37,7 +37,8 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 ## Useful commands
 
 - `npm run dev`: API with watch. `npm run dev:test`: same with rate limits relaxed (use this for Newman/manual tests)
-- `npx tsc --noEmit`: type-check. `npm run build`: compile
+- `npx tsc --noEmit`: type-check src. `npm run typecheck`: src + tests. `npm run build`: compile
+- `npm test`: Vitest unit + integration tests (needs Postgres; reads `.env`)
 - `npm run postman:build`, then `npm run test:api` (Newman; the API must be running via `dev:test`)
 - `npm run audit:prod`: prod dependency audit
 - `brew services list`: Postgres and Redis must both be `started`
@@ -64,7 +65,7 @@ Greg has asked Claude to **do the work end to end**: write the code, run it, tes
 - **Phase 5, payments and analytics: in progress.** Step list below is Claude's proposal (Greg's claude.ai plan wins if it differs).
   - Step 1: backend entitlements (PR #44). `subscriptions` table (one row per App Store original transaction: product, environment Production/Sandbox/Xcode, `expires_at`, `revoked_at`). `src/entitlements`: Free owns up to 3 boards (joined boards don't count), Premium unlimited; active = not revoked and not expired. `GET /entitlements`; `POST /boards` returns 403 `{code: "board_limit_reached", boardLimit}` at the limit, with a per-user row lock (`SELECT … FOR UPDATE`) so parallel creates can't overshoot. Downgrades never delete boards. OpenAPI 2.3.0; Newman 98/169.
   - Step 2: StoreKit 2 purchases (PR #45). `ios/ChoreBoard/ChoreBoardTests/Products.storekit` (group `21534001`: `…premium.monthly` $2.99, `…premium.yearly` $24.99), selected in the shared scheme for Run. iOS: `PlanStore` (entitlements, `Transaction.updates` + `Transaction.unfinished`; a transaction is finished only after the server records it), `PaywallView` (`SubscriptionStoreView`, `appAccountToken` = user id) opened from + / "Create a board" at the limit, from the 403 in the board editor, and from the account menu. Server: `POST /subscriptions` takes the JWS, `src/appstore/verify.ts` checks the x5c chain + ES256 signature + bundle id + environment against pinned roots, binds to the user via `appAccountToken` (403 otherwise), upserts so replays never shorten a subscription or undo a refund. Only Xcode-signed purchases are trusted so far: put this Mac's public "StoreKit Testing in Xcode" cert in `APPSTORE_XCODE_CERTS` (base64 DER; the API logs it on the first unknown purchase; refused in production). Real StoreKit tests need the **iOS 18.6 simulator (iPhone 16)**: on iOS 26.x xcodebuild doesn't load the .storekit file (Apple bug), so they skip there. OpenAPI 2.4.0; Newman 100/172; 133 iOS tests.
-  - **Step 3: NEXT.** Sandbox/Production verification (Apple Root CA G3 chain), App Store Server Notifications v2 for renewals/refunds/expiry, Restore Purchases.
+  - Step 3: real App Store purchases, notifications, restore (CB-5.3). Apple Root CA G3 pinned (`src/appstore/apple-root-ca-g3.ts`, fingerprint checked at startup) for Production/Sandbox, with Apple's 3-certificate chain and marker-extension checks; certificates are checked at the JWS `signedDate`. `POST /appstore/notifications` (no login; 64 KB body cap) verifies the notification plus its transaction and renewal info, de-duplicates by `notificationUUID` (`appstore_notifications` table), and stores Apple's state (newest expiry, then newest notification `signedDate` wins, so late deliveries can't undo newer ones; REFUND_REVERSED clears a refund). Billing grace period (`grace_period_expires_at`) keeps Premium. iOS: Restore Purchases (paywall + account menu: `AppStore.sync()` then each active Premium transaction to `POST /subscriptions`), plan refresh on foreground. Backend unit/integration tests now exist: `npm test` (Vitest, 25 tests, uses the local DB; test CA made with openssl at runtime), `npm run typecheck` covers tests. See `docs/payments.md`. OpenAPI 2.5.0; Newman 103/176; 141 iOS tests.
   - Step 5: Firebase Crashlytics + Analytics (needs Greg to create the Firebase project).
   - Then `docs/phase-5-summary.md`.
 - Phases 5–7 (Phase 5 in progress): see the plan in the claude.ai project (StoreKit 2 + entitlements + Firebase; Docker, CI/CD, AWS deploy, iOS build workflow; tests, README with architecture diagram, design-decisions doc, demo recording).

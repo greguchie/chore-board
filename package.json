@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "vitest run",
     "dev": "tsx watch --env-file=.env src/index.ts",
     "build": "tsc",
     "start": "node --env-file=.env dist/index.js",
@@ -12,7 +12,9 @@
     "test:api": "newman run postman/chore-board.postman_collection.json",
     "audit:prod": "npm audit --omit=dev --audit-level=high",
     "postman:build": "node scripts/build-postman-collection.mjs",
-    "dev:test": "RATE_LIMIT_API_MAX=10000 RATE_LIMIT_LOGIN_MAX=1000 RATE_LIMIT_SIGNUP_MAX=1000 tsx watch --env-file=.env src/index.ts"
+    "dev:test": "RATE_LIMIT_API_MAX=10000 RATE_LIMIT_LOGIN_MAX=1000 RATE_LIMIT_SIGNUP_MAX=1000 tsx watch --env-file=.env src/index.ts",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json"
   },
   "keywords": [],
   "author": "",
@@ -28,7 +30,8 @@
     "node-pg-migrate": "^9.0.0",
     "pino-pretty": "^13.2.0",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "express": "^5.3.0",

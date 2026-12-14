@@ -1,0 +1,6 @@
+{
+  // Type-checks the tests too (the build config only covers src/).
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "rootDir": ".", "noEmit": true },
+  "include": ["src", "test", "vitest.config.ts"]
+}

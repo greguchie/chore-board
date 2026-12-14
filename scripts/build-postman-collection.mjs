@@ -261,6 +261,20 @@ pm.expect(e.ownedBoards).to.eql(3); pm.expect(e.canCreateBoard).to.eql(false);`)
       body: { signedTransaction: "x" },
       tests: [status(401)],
     }),
+    // App Store Server Notifications: Apple calls this without a login; its signature is the proof.
+    req("A forged App Store notification is refused (no login needed)", "POST", "/appstore/notifications", {
+      body: { signedPayload: "eyJhbGciOiJFUzI1NiJ9.e30.c2ln" },
+      tests: [status(400), check("invalid_notification", 'pm.expect(pm.response.json().code).to.eql("invalid_notification");')],
+    }),
+    req("An App Store notification without a payload is refused", "POST", "/appstore/notifications", {
+      body: {},
+      tests: [status(400)],
+    }),
+    req("An App Store notification over 64 KB is refused", "POST", "/appstore/notifications", {
+      pre: [save("hugePayload", '"a".repeat(70000)')],
+      body: { signedPayload: "{{hugePayload}}" },
+      tests: [status(413)],
+    }),
   ]),
 
   folder("5. Boards", [

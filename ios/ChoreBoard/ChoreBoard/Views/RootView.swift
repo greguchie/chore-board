@@ -65,6 +65,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             // In the background iOS suspends the socket anyway; reconnect (and resync) on return.
             realtime?.setActive(phase != .background)
+            // Renewals, refunds and expiry reach the server from Apple while the app is closed.
+            if phase == .active { Task { await plan?.refresh() } }
         }
         // Register for push whenever someone is logged in (at launch and after login).
         .task(id: session.isLoggedIn) {
