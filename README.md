@@ -30,12 +30,12 @@ API** with PostgreSQL and Redis, tested and deployed by CI to a live server.
 
 ```mermaid
 flowchart TB
-    App["iOS app<br/>SwiftUI · MVVM · SwiftData cache · Keychain"]
+    App["iOS app<br/>SwiftUI · MVVM<br/>SwiftData cache · Keychain"]
     AppStore["App Store<br/>(StoreKit 2)"]
     Firebase["Firebase<br/>Analytics + Crashlytics"]
 
     subgraph Railway["Railway (production)"]
-        API["Node.js API<br/>Express 5 · REST + WebSocket"]
+        API["Node.js API (Express 5)<br/>REST + WebSocket"]
         PG[("PostgreSQL 18<br/>source of truth")]
         RD[("Redis 8<br/>cache · pub/sub · presence")]
         API --> PG
