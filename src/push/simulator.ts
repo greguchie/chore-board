@@ -7,13 +7,19 @@ import type { ApsPayload, Device, PushSender, SendResult } from "./types.js";
 
 export type RunCommand = (command: string, args: string[], input: string) => Promise<void>;
 
-export function createSimulatorSender(bundleId: string, run: RunCommand = runWithStdin): PushSender {
+// `device` is a simulator name or UDID; "booted" means the booted one (ambiguous
+// when several are booted, so set PUSH_SIMULATOR_DEVICE to pick one).
+export function createSimulatorSender(
+  bundleId: string,
+  device = "booted",
+  run: RunCommand = runWithStdin,
+): PushSender {
   return {
-    async send(device: Device, payload: ApsPayload): Promise<SendResult> {
-      if (device.environment !== "simulator") return "skipped";
+    async send(target: Device, payload: ApsPayload): Promise<SendResult> {
+      if (target.environment !== "simulator") return "skipped";
       try {
         // "-" reads the payload from stdin, so nothing is written to disk.
-        await run("xcrun", ["simctl", "push", "booted", bundleId, "-"], JSON.stringify(payload));
+        await run("xcrun", ["simctl", "push", device, bundleId, "-"], JSON.stringify(payload));
         return "sent";
       } catch {
         return "failed"; // e.g. no simulator is booted

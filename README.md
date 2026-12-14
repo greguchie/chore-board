@@ -13,6 +13,10 @@ API** with PostgreSQL and Redis, tested and deployed by CI to a live server.
 
 **Live API:** https://api-production-825b57a6.up.railway.app/health (the iOS Release build uses it)
 
+![Two iPhones side by side: Sam opens a shared board, ticks off a task that moves to Done on Alex's phone, then gets a push notification when Alex assigns a new task](docs/media/demo.gif)
+
+*Two simulators, two users, one board: live presence, live updates and a push notification. What each scene shows underneath: [`docs/demo.md`](docs/demo.md).*
+
 ## What it does
 
 - **Boards and roles:** owner, admin and member, each with its own permissions; you only
@@ -112,7 +116,7 @@ The full OWASP Top 10 mapping is in [`SECURITY.md`](SECURITY.md).
 
 | Suite | What it covers | Size | Runs |
 |---|---|---|---|
-| Vitest | Auth, roles, boards, tasks, invites, App Store verification and webhooks, shutdown | 74 tests, ~57% line coverage (floor enforced) | Every PR |
+| Vitest | Auth, roles, boards, tasks, invites, App Store verification and webhooks, shutdown, Simulator push | 77 tests, ~57% line coverage (floor enforced) | Every PR |
 | Newman (Postman) | The whole REST API end to end, generated from a script | 103 requests, 176 assertions | Every PR, against the Docker image |
 | iOS (Swift Testing) | Login and token refresh, boards and tasks view models, real-time merging, deep links and navigation, offline cache, StoreKit plans, push, telemetry | 170 tests | Every PR that touches `ios/` |
 
@@ -169,6 +173,7 @@ StoreKit configuration file, so no App Store account is needed.
 ## Documentation
 
 - [`openapi.yaml`](openapi.yaml): the REST API (Swagger UI at `/docs` in development)
+- [`docs/demo.md`](docs/demo.md): the demo recording, what each scene shows, and how to record it again
 - [`docs/design-decisions.md`](docs/design-decisions.md): why it's built this way: 14 decisions, the alternatives and the trade-offs
 - [`docs/realtime.md`](docs/realtime.md): WebSocket protocol, events, presence, delivery guarantees
 - [`docs/payments.md`](docs/payments.md): StoreKit 2, entitlements, App Store notifications
