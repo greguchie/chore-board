@@ -34,6 +34,11 @@ test from a phone on the same network.
 - `npm run build` compiles TypeScript to `dist/`
 - `npm start` runs the compiled build
 
+## Live API
+
+Hosted on Railway's free plan: https://api-production-825b57a6.up.railway.app/health
+(the iOS app's Release build uses it). How it's deployed: [`docs/deployment.md`](docs/deployment.md).
+
 ## API docs
 
 - REST: [`openapi.yaml`](openapi.yaml), browsable at `http://localhost:3000/docs` in development

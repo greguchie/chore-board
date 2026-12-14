@@ -39,9 +39,10 @@ services:
     restart: unless-stopped
 
   migrate:
-    build:
-      context: .
-      target: migrate
+    # Same image as the API, different command (what Railway's pre-deploy step runs too).
+    build: .
+    image: chore-board-api:local
+    command: ["npm", "run", "migrate:deploy"]
     environment:
       DATABASE_URL: *database-url
     depends_on:
@@ -51,6 +52,7 @@ services:
 
   api:
     build: .
+    image: chore-board-api:local
     # tini as PID 1, so `docker compose stop` (SIGTERM) actually stops Node.
     init: true
     environment:
@@ -60,6 +62,7 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET in .env}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       PUSH_DRIVER: log
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
       RATE_LIMIT_API_MAX: ${RATE_LIMIT_API_MAX:-300}
       RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-5}
       RATE_LIMIT_SIGNUP_MAX: ${RATE_LIMIT_SIGNUP_MAX:-10}

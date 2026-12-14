@@ -14,3 +14,4 @@ scripts
 *.md
 .DS_Store
 .claude
+.railway

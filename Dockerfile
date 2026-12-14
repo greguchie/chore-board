@@ -1,8 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # Chore Board API image.
-#   docker build -t chore-board-api .                  -> the API (final stage)
-#   docker build --target migrate -t chore-board-migrate .   -> runs migrations
+#   docker build -t chore-board-api .
+#   API:        docker run ... chore-board-api            (default command)
+#   Migrations: docker run ... chore-board-api npm run migrate:deploy
 # The API needs DATABASE_URL, REDIS_URL and JWT_ACCESS_SECRET at runtime (see .env.example).
 
 ARG NODE_VERSION=24
@@ -11,7 +12,7 @@ ARG NODE_VERSION=24
 FROM node:${NODE_VERSION}-bookworm-slim AS base
 WORKDIR /app
 
-# All dependencies (compiler, migration tool). Copying only the manifests first
+# All dependencies, including the compiler. Copying only the manifests first
 # lets Docker reuse this layer until package*.json change.
 FROM base AS deps
 COPY package.json package-lock.json ./
@@ -22,18 +23,14 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-# One-off job: apply database migrations, then exit.
-FROM deps AS migrate
-COPY migrations ./migrations
-USER node
-CMD ["node_modules/.bin/node-pg-migrate", "up"]
-
-# Production dependencies only: no compiler, test tools or Newman in the final image.
+# Production dependencies only (including the migration tool): no compiler, test
+# tools or Newman in the final image.
 FROM base AS prod-deps
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 
-# Final stage: compiled JavaScript + production packages, running as a non-root user.
+# Final stage: compiled JavaScript, production packages and the SQL migrations,
+# running as a non-root user. The same image runs the API and the migrations.
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     PORT=3000
@@ -41,6 +38,7 @@ WORKDIR /app
 COPY --from=prod-deps --chown=root:root /app/node_modules ./node_modules
 COPY --from=build --chown=root:root /app/dist ./dist
 COPY package.json openapi.yaml ./
+COPY migrations ./migrations
 USER node
 EXPOSE 3000
 # The image has no curl; Node's built-in fetch checks /health (503 when Postgres or Redis is down).

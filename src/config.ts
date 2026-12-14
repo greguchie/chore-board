@@ -20,6 +20,14 @@ const envSchema = z.object({
   RATE_LIMIT_API_MAX: z.coerce.number().int().positive().default(300), // per 15 min
   RATE_LIMIT_LOGIN_MAX: z.coerce.number().int().positive().default(5), // failed, per 15 min
   RATE_LIMIT_SIGNUP_MAX: z.coerce.number().int().positive().default(10), // per hour
+  // Header holding the real client address, set (and overwritten) by a reverse proxy in
+  // front of the API: "x-real-ip" on Railway. Unset: the socket address is used and no
+  // client-supplied header is trusted, which is right when clients connect directly.
+  // An empty value (e.g. docker compose passing an unset variable through) means unset.
+  CLIENT_IP_HEADER: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.string().regex(/^[a-z0-9-]+$/i, "must be a header name").optional(),
+  ),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   REDIS_URL: z.string().url(),
   // Push notifications. log: print them (default). simulator: deliver to the booted
