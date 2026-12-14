@@ -11,12 +11,15 @@ final class AuthSession: AccessTokenProviding {
 
     private let api: APIClient
     private let store: any TokenStore
+    private let telemetry: any TelemetryTracking
     @ObservationIgnored private var tokens: StoredTokens?
     @ObservationIgnored private var refreshTask: Task<String, Error>? = nil
 
-    init(api: APIClient = .shared, store: any TokenStore = KeychainTokenStore()) {
+    init(api: APIClient = .shared, store: any TokenStore = KeychainTokenStore(),
+         telemetry: any TelemetryTracking = NoTelemetry()) {
         self.api = api
         self.store = store
+        self.telemetry = telemetry
         let saved = store.load()
         self.tokens = saved
         self.isLoggedIn = saved != nil
@@ -47,6 +50,35 @@ final class AuthSession: AccessTokenProviding {
     // MARK: Login and logout
 
     func login(email: String, password: String) async throws {
+        try await authenticate(email: email, password: password)
+        telemetry.log(.login)
+    }
+
+    func signUp(email: String, displayName: String, password: String) async throws {
+        _ = try await api.send(API.signUp(email: email, displayName: displayName, password: password),
+                               as: User.self)
+        try await authenticate(email: email, password: password)
+        telemetry.log(.signUp)
+    }
+
+    func loadCurrentUser() async throws {
+        let user = try await api.send(API.me, as: User.self)
+        currentUser = user
+        telemetry.setUser(id: user.id)   // also covers launching while already logged in
+    }
+
+    func logout() async {
+        // Tell the server to revoke the session. If that fails (offline), log out locally anyway.
+        if let refreshToken = tokens?.refreshToken {
+            try? await api.sendNoContent(API.logout(refreshToken: refreshToken))
+        }
+        telemetry.log(.logout)
+        endSession()
+    }
+
+    // MARK: Private
+
+    private func authenticate(email: String, password: String) async throws {
         let response: AuthTokens
         do {
             response = try await api.send(API.login(email: email, password: password), as: AuthTokens.self)
@@ -55,27 +87,8 @@ final class AuthSession: AccessTokenProviding {
         }
         try save(response)
         currentUser = response.user
+        if let user = response.user { telemetry.setUser(id: user.id) }
     }
-
-    func signUp(email: String, displayName: String, password: String) async throws {
-        _ = try await api.send(API.signUp(email: email, displayName: displayName, password: password),
-                               as: User.self)
-        try await login(email: email, password: password)
-    }
-
-    func loadCurrentUser() async throws {
-        currentUser = try await api.send(API.me, as: User.self)
-    }
-
-    func logout() async {
-        // Tell the server to revoke the session. If that fails (offline), log out locally anyway.
-        if let refreshToken = tokens?.refreshToken {
-            try? await api.sendNoContent(API.logout(refreshToken: refreshToken))
-        }
-        endSession()
-    }
-
-    // MARK: Private
 
     private func save(_ response: AuthTokens) throws {
         let newTokens = StoredTokens(accessToken: response.accessToken, refreshToken: response.refreshToken)
@@ -105,5 +118,6 @@ final class AuthSession: AccessTokenProviding {
         tokens = nil
         currentUser = nil
         isLoggedIn = false
+        telemetry.setUser(id: nil)
     }
 }

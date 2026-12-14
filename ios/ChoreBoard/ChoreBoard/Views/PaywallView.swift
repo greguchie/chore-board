@@ -8,6 +8,9 @@ struct PaywallView: View {
     @Environment(PlanStore.self) private var plan
     @Environment(AuthSession.self) private var session
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.telemetry) private var telemetry
+    /// Where it was opened from, for analytics: which prompt leads to upgrades.
+    let source: TelemetryEvent.PaywallSource
 
     var body: some View {
         SubscriptionStoreView(groupID: StoreProducts.premiumGroupID) {
@@ -31,6 +34,7 @@ struct PaywallView: View {
         .task {
             if session.currentUser == nil { try? await session.loadCurrentUser() }
         }
+        .onAppear { telemetry.log(.paywallShown(source: source)) }
         .alert("Purchase",
                isPresented: Binding(get: { plan.purchaseMessage != nil },
                                     set: { if !$0 { plan.purchaseMessage = nil } })) {

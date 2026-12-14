@@ -25,6 +25,8 @@ final class APIClient {
 
     /// Weak so APIClient and AuthSession don't keep each other alive forever.
     weak var tokenProvider: (any AccessTokenProviding)?
+    /// Unexpected failures (server errors, unreadable responses) become Crashlytics non-fatals.
+    var telemetry: any TelemetryTracking = NoTelemetry()
 
     init(baseURL: URL = AppConfig.apiBaseURL,
          transport: @escaping Transport = { try await URLSession.shared.data(for: $0) }) {
@@ -39,7 +41,9 @@ final class APIClient {
         do {
             return try JSONCoding.makeDecoder().decode(Response.self, from: data)
         } catch {
-            throw APIError.decoding(String(describing: error))
+            let failure = APIError.decoding(String(describing: error))
+            telemetry.record(failure)
+            throw failure
         }
     }
 
@@ -91,7 +95,9 @@ final class APIClient {
         }
 
         guard (200..<300).contains(http.statusCode) else {
-            throw APIError(statusCode: http.statusCode, body: data)
+            let failure = APIError(statusCode: http.statusCode, body: data)
+            if failure.isUnexpected { telemetry.record(failure) }
+            throw failure
         }
         return data
     }

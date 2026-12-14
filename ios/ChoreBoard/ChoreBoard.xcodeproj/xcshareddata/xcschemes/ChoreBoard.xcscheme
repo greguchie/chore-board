@@ -73,6 +73,12 @@
             ReferencedContainer = "container:ChoreBoard.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <CommandLineArguments>
+         <CommandLineArgument
+            argument = "-FIRDebugEnabled"
+            isEnabled = "YES">
+         </CommandLineArgument>
+      </CommandLineArguments>
       <StoreKitConfigurationFileReference
          identifier = "../ChoreBoardTests/Products.storekit">
       </StoreKitConfigurationFileReference>

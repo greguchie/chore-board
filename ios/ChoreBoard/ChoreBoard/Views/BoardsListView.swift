@@ -7,7 +7,8 @@ struct BoardsListView: View {
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
     @Environment(PushCoordinator.self) private var push: PushCoordinator?
     @Environment(PlanStore.self) private var plan: PlanStore?
-    @State private var showPaywall = false
+    @Environment(\.telemetry) private var telemetry
+    @State private var paywallSource: TelemetryEvent.PaywallSource?
     @State private var viewModel: BoardsViewModel
     @State private var sheet: BoardSheet?
     @State private var boardToDelete: Board?
@@ -46,13 +47,16 @@ struct BoardsListView: View {
                 BoardEditorView(service: service, existing: sheet.board) { saved in
                     viewModel.upsert(saved)
                     // A brand-new board opens once the sheet has finished closing.
-                    if sheet.board == nil { boardToOpen = saved.id }
+                    if sheet.board == nil {
+                        boardToOpen = saved.id
+                        telemetry.log(.boardCreated)
+                    }
                 }
             }
-            .sheet(isPresented: $showPaywall) { PaywallView() }
+            .sheet(item: $paywallSource) { source in PaywallView(source: source) }
             // Restore from the account menu (the paywall shows its own result).
             .alert("Restore Purchases",
-                   isPresented: Binding(get: { !showPaywall && plan?.restoreMessage != nil },
+                   isPresented: Binding(get: { paywallSource == nil && plan?.restoreMessage != nil },
                                         set: { if !$0 { plan?.restoreMessage = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -191,7 +195,7 @@ struct BoardsListView: View {
                     if plan.isPremium {
                         Label("Premium", systemImage: "checkmark.seal.fill")
                     } else {
-                        Button("Upgrade to Premium", systemImage: "sparkles") { showPaywall = true }
+                        Button("Upgrade to Premium", systemImage: "sparkles") { paywallSource = .accountMenu }
                         Button("Restore Purchases", systemImage: "arrow.clockwise") {
                             Task { await plan.restore() }
                         }
@@ -199,6 +203,13 @@ struct BoardsListView: View {
                     }
                 }
             }
+            #if DEBUG
+            Section("Debug") {
+                // Checks the Crashlytics setup. Run without the debugger attached
+                // (it catches the crash first); the report is sent on the next launch.
+                Button("Test crash", systemImage: "ant") { fatalError("Crashlytics test crash") }
+            }
+            #endif
             Button("Log out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                 Task {
                     await push?.userWillLogOut()   // while the access token still works
@@ -215,7 +226,7 @@ extension BoardsListView {
     /// At the plan's limit, offer Premium instead of an editor that can't save.
     private func newBoard() {
         if plan?.canCreateBoard == false {
-            showPaywall = true
+            paywallSource = .boardLimit
         } else {
             sheet = .create
         }

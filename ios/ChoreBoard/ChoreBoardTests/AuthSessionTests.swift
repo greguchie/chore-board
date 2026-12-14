@@ -30,6 +30,8 @@ final class FakeServer {
             case .rejected: return reply(401, #"{"error":"Invalid refresh token"}"#, request)
             case .offline: throw URLError(.cannotConnectToHost)
             }
+        case "/users" where request.httpMethod == "POST":
+            return reply(201, userJSON, request)
         case "/auth/logout":
             logoutCalls += 1
             return reply(204, "", request)
