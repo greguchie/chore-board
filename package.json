@@ -14,13 +14,15 @@
     "postman:build": "node scripts/build-postman-collection.mjs",
     "dev:test": "RATE_LIMIT_API_MAX=10000 RATE_LIMIT_LOGIN_MAX=1000 RATE_LIMIT_SIGNUP_MAX=1000 tsx watch --env-file=.env src/index.ts",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit -p tsconfig.test.json"
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "lint:openapi": "redocly lint openapi.yaml"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
+    "@redocly/cli": "2.91.0",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.5",
     "@types/pg": "^8.23.1",
