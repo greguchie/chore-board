@@ -1688,7 +1688,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"board is listed\", () => { pm.expect(pm.response.json().map((b) => b.id)).to.include(pm.collectionVariables.get(\"boardId\")); });"
+                  "pm.test(\"board is listed\", () => { pm.expect(pm.response.json().map((b) => b.id)).to.include(pm.collectionVariables.get(\"boardId\")); });",
+                  "pm.test(\"task summary is empty for a new board\", () => { const b = pm.response.json().find((b) => b.id === pm.collectionVariables.get(\"boardId\"));\npm.expect(b.openTaskCount).to.eql(0);\npm.expect(b.nextDueTask).to.eql(null); });"
                 ]
               }
             }

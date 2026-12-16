@@ -82,6 +82,42 @@ describe("boards", () => {
   });
 });
 
+describe("board list summary", () => {
+  const summary = async (user: TestUser, id: string) =>
+    (await as(user).get("/boards")).body.find((b: { id: string }) => b.id === id);
+
+  it("counts open tasks and names the one due first, ignoring done tasks and other boards", async () => {
+    const board = (await as(owner).post("/boards", { name: "Summary" })).body.id;
+    const other = (await as(owner).post("/boards", { name: "Other" })).body.id;
+    const tasks = `/boards/${board}/tasks`;
+    expect(await summary(owner, board)).toMatchObject({ openTaskCount: 0, nextDueTask: null });
+
+    await as(owner).post(tasks, { title: "No date" });
+    expect(await summary(owner, board)).toMatchObject({ openTaskCount: 1, nextDueTask: null });
+
+    await as(owner).post(tasks, { title: "Later", dueDate: "2030-02-01" });
+    const bins = await as(owner).post(tasks, { title: "Bins", dueDate: "2020-01-31" });
+    await as(owner).post(`/boards/${other}/tasks`, { title: "Elsewhere", dueDate: "2019-01-01" });
+    expect(await summary(owner, board)).toMatchObject({
+      openTaskCount: 3,
+      nextDueTask: { title: "Bins", dueDate: "2020-01-31" },
+    });
+
+    // In progress is still open; done is not.
+    await as(owner).patch(`${tasks}/${bins.body.id}`, { status: "in_progress" });
+    expect((await summary(owner, board)).openTaskCount).toBe(3);
+    await as(owner).patch(`${tasks}/${bins.body.id}`, { status: "done" });
+    expect(await summary(owner, board)).toMatchObject({
+      openTaskCount: 2,
+      nextDueTask: { title: "Later", dueDate: "2030-02-01" },
+    });
+
+    // Free up the plan slots for the limit tests below.
+    await as(owner).delete(`/boards/${board}`);
+    await as(owner).delete(`/boards/${other}`);
+  });
+});
+
 describe("invites", () => {
   it("gave each invitee the role on their link", async () => {
     expect((await as(admin).get(`/boards/${boardId}`)).body.myRole).toBe("admin");
