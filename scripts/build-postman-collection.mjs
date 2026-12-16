@@ -302,7 +302,10 @@ pm.expect(e.ownedBoards).to.eql(3); pm.expect(e.canCreateBoard).to.eql(false);`)
     }),
     req("Owner sees the board in their list", "GET", "/boards", {
       as: "ownerToken",
-      tests: [status(200), check("board is listed", `pm.expect(pm.response.json().map((b) => b.id)).to.include(${v("boardId")});`)],
+      tests: [status(200), check("board is listed", `pm.expect(pm.response.json().map((b) => b.id)).to.include(${v("boardId")});`),
+        check("task summary is empty for a new board", `const b = pm.response.json().find((b) => b.id === ${v("boardId")});
+pm.expect(b.openTaskCount).to.eql(0);
+pm.expect(b.nextDueTask).to.eql(null);`)],
     }),
     req("Non-member gets 404 for the board", "GET", BOARD, {
       as: "memberToken",

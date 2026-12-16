@@ -79,12 +79,30 @@ boardsRouter.post("/", async (req, res) => {
   }
 });
 
-// Only boards you belong to, with your role on each.
+// Only boards you belong to, with your role on each and a summary of the open tasks,
+// so the list needs one request instead of one per board. The server sends the due date
+// and leaves "overdue" to the client, which knows the user's time zone.
 boardsRouter.get("/", async (_req, res) => {
   const { rows } = await pool.query(
-    `SELECT ${columns}, m.role AS "myRole"
+    `SELECT ${columns}, m.role AS "myRole",
+       open."openTaskCount", next."nextDueTask"
      FROM boards b
      JOIN members m ON m.board_id = b.id
+     CROSS JOIN LATERAL (
+       SELECT count(*)::int AS "openTaskCount"
+       FROM tasks t
+       WHERE t.board_id = b.id AND t.status <> 'done'
+     ) open
+     LEFT JOIN LATERAL (
+       SELECT json_build_object(
+         'title', t.title,
+         'dueDate', to_char(t.due_date, 'YYYY-MM-DD')
+       ) AS "nextDueTask"
+       FROM tasks t
+       WHERE t.board_id = b.id AND t.status <> 'done' AND t.due_date IS NOT NULL
+       ORDER BY t.due_date, t.created_at
+       LIMIT 1
+     ) next ON true
      WHERE m.user_id = $1
      ORDER BY b.created_at`,
     [res.locals.userId],

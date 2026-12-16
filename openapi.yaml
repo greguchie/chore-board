@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Chore Board API
-  version: 2.5.1
+  version: 2.6.0
   description: >
     REST API for chore-board: users, boards, board members and tasks.
     Most endpoints need a bearer access token from POST /auth/login.
@@ -259,7 +259,7 @@ paths:
     get:
       tags: [Boards]
       operationId: listBoards
-      summary: List the boards you belong to, with your role on each
+      summary: List the boards you belong to, with your role and a task summary on each
       responses:
         "200":
           description: Your boards
@@ -267,7 +267,7 @@ paths:
             application/json:
               schema:
                 type: array
-                items: { $ref: "#/components/schemas/Board" }
+                items: { $ref: "#/components/schemas/BoardSummary" }
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [Boards]
@@ -930,6 +930,30 @@ components:
           allOf:
             - $ref: "#/components/schemas/Role"
           description: Your role on this board
+
+    BoardSummary:
+      description: A board in your list, with a summary of its open tasks
+      allOf:
+        - $ref: "#/components/schemas/Board"
+        - type: object
+          required: [openTaskCount, nextDueTask]
+          properties:
+            openTaskCount:
+              type: integer
+              minimum: 0
+              description: Tasks that aren't done
+            nextDueTask:
+              type: object
+              nullable: true
+              description: >
+                The open task with the earliest due date, which may be in the past;
+                null when no open task has one. Compare dueDate with the user's
+                local date to tell whether it's overdue.
+              required: [title, dueDate]
+              properties:
+                title: { type: string }
+                dueDate: { type: string, format: date }
+
     CreateBoard:
       type: object
       required: [name]
