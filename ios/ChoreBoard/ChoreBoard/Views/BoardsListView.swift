@@ -5,7 +5,6 @@ struct BoardsListView: View {
     @Environment(AppRouter.self) private var router
     @Environment(DeepLinkHandler.self) private var deepLinks
     @Environment(RealtimeClient.self) private var realtime: RealtimeClient?
-    @Environment(PushCoordinator.self) private var push: PushCoordinator?
     @Environment(PlanStore.self) private var plan: PlanStore?
     @Environment(\.telemetry) private var telemetry
     @State private var paywallSource: TelemetryEvent.PaywallSource?
@@ -29,19 +28,14 @@ struct BoardsListView: View {
 
     var body: some View {
         content
-            .navigationTitle("Boards")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.screenBackground)
+            .foregroundStyle(Color.ink)
+            .appTabBar()
+            .navigationTitle("Boards")               // names the back button on a board
+            .toolbar(.hidden, for: .navigationBar)   // the screen draws its own heading
             .navigationDestination(for: Route.self) { route in
                 destination(for: route)
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    accountMenu
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: newBoard) {
-                        Label("New board", systemImage: "plus")
-                    }
-                }
             }
             .sheet(item: $sheet, onDismiss: openNewBoard) { sheet in
                 BoardEditorView(service: service, existing: sheet.board) { saved in
@@ -54,14 +48,6 @@ struct BoardsListView: View {
                 }
             }
             .sheet(item: $paywallSource) { source in PaywallView(source: source) }
-            // Restore from the account menu (the paywall shows its own result).
-            .alert("Restore Purchases",
-                   isPresented: Binding(get: { paywallSource == nil && plan?.restoreMessage != nil },
-                                        set: { if !$0 { plan?.restoreMessage = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(plan?.restoreMessage ?? "")
-            }
             // Owned-board count changed (created, deleted, removed live): update the plan.
             .onChange(of: viewModel.boards.count) {
                 Task { await plan?.refresh() }
@@ -134,90 +120,83 @@ struct BoardsListView: View {
         switch viewModel.state {
         case .loading:
             ProgressView("Loading boards…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .textStyle(.body)
 
         case .failed(let message):
-            ContentUnavailableView {
-                Label("Couldn't load boards", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try again") { Task { await viewModel.retry() } }
-                    .buttonStyle(.borderedProminent)
+            MessageView(title: "Couldn't load boards", message: message, actionTitle: "Try again") {
+                Task { await viewModel.retry() }
             }
 
         case .loaded:
+            // A List rather than a ScrollView for its swipe actions and pull to refresh.
             List {
-                if viewModel.isOffline {
-                    Section { OfflineBanner(cachedAt: viewModel.cachedAt) }
-                }
-                if viewModel.boards.isEmpty {
-                    ContentUnavailableView {
-                        Label("No boards yet", systemImage: "square.grid.2x2")
-                    } description: {
-                        Text("Create a board for your home, flat or team, then invite people to share chores.")
-                    } actions: {
-                        Button("Create a board", action: newBoard)
-                            .buttonStyle(.borderedProminent)
+                Group {
+                    if viewModel.isOffline {
+                        OfflineBanner(cachedAt: viewModel.cachedAt)
+                            .padding(.horizontal, Spacing.s)
                     }
-                    .listRowBackground(Color.clear)
-                } else {
-                    ForEach(viewModel.boards) { board in
-                        NavigationLink(value: Route.board(board.id)) {
-                            BoardRow(board: board)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            if board.myRole.canDeleteBoard {
-                                Button("Delete", systemImage: "trash") { boardToDelete = board }
-                                    .tint(.red)
-                            }
-                            if board.myRole.canEditBoard {
-                                Button("Edit", systemImage: "pencil") { sheet = .edit(board) }
-                                    .tint(.blue)
-                            }
+                    if viewModel.boards.isEmpty {
+                        MessageView(title: "No boards yet",
+                                    message: "Create a board for your home, flat or team, then invite people to share chores.",
+                                    actionTitle: "Create a board", action: newBoard)
+                    } else {
+                        header
+                        Button("New board", action: newBoard)
+                            .buttonStyle(.main)
+                            .padding(.bottom, Spacing.m)
+                        ForEach(viewModel.boards) { board in
+                            row(for: board)
                         }
                     }
                 }
+                .listRowInsets(EdgeInsets(top: Spacing.xs, leading: Spacing.l,
+                                          bottom: Spacing.s, trailing: Spacing.l))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
             .refreshable { await viewModel.load() }
         }
     }
 
-    private var accountMenu: some View {
-        Menu {
-            if let user = session.currentUser {
-                Section(user.email) {
-                    Text(user.displayName)
-                }
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Your boards")
+                .textStyle(.title)
+                .accessibilityAddTraits(.isHeader)
+            if let total = viewModel.openTaskTotal {
+                Text(total, format: .number)
+                    .textStyle(.number)
+                    .contentTransition(.numericText())
+                Text("\(total == 1 ? "task" : "tasks") open across \(boardCount)")
+                    .textStyle(.body)
             }
-            if let plan {
-                Section {
-                    if plan.isPremium {
-                        Label("Premium", systemImage: "checkmark.seal.fill")
-                    } else {
-                        Button("Upgrade to Premium", systemImage: "sparkles") { paywallSource = .accountMenu }
-                        Button("Restore Purchases", systemImage: "arrow.clockwise") {
-                            Task { await plan.restore() }
-                        }
-                        .disabled(plan.isRestoring)
-                    }
-                }
+        }
+        .padding(.horizontal, Spacing.s)
+        .padding(.top, Spacing.m)
+        .padding(.bottom, Spacing.s)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var boardCount: String {
+        viewModel.boards.count == 1 ? "1 board" : "\(viewModel.boards.count) boards"
+    }
+
+    private func row(for board: Board) -> some View {
+        Button { router.open(.board(board.id)) } label: {
+            BoardCard(board: board)
+        }
+        .buttonStyle(.card)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if board.myRole.canDeleteBoard {
+                Button("Delete", systemImage: "trash") { boardToDelete = board }
+                    .tint(.red)
             }
-            #if DEBUG
-            Section("Debug") {
-                // Checks the Crashlytics setup. Run without the debugger attached
-                // (it catches the crash first); the report is sent on the next launch.
-                Button("Test crash", systemImage: "ant") { fatalError("Crashlytics test crash") }
+            if board.myRole.canEditBoard {
+                Button("Edit", systemImage: "pencil") { sheet = .edit(board) }
+                    .tint(.fieldBorder)   // readable under the white icon in both modes
             }
-            #endif
-            Button("Log out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                Task {
-                    await push?.userWillLogOut()   // while the access token still works
-                    await session.logout()
-                }
-            }
-        } label: {
-            Label("Account", systemImage: "person.crop.circle")
         }
     }
 }
@@ -253,24 +232,34 @@ private nonisolated enum BoardSheet: Identifiable {
     }
 }
 
-private struct BoardRow: View {
+private struct BoardCard: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let board: Board
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
+        HStack(spacing: Spacing.m) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
                 Text(board.name)
-                    .font(.headline)
-                Spacer()
-                RoleBadge(role: board.myRole)
+                    .textStyle(.title)
+                if let summary = board.summary() {
+                    Text(summary)
+                        .textStyle(.body)
+                        .foregroundStyle(Color.inkSecondary)
+                }
             }
-            if let description = board.description, !description.isEmpty {
-                Text(description)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+            .multilineTextAlignment(.leading)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let count = board.openTaskCount {
+                Text(count, format: .number)
+                    .textStyle(.title)
+                    .accessibilityLabel("\(count) open \(count == 1 ? "task" : "tasks")")
             }
+            Image(systemName: "chevron.right")
+                .textStyle(.body, weight: .semibold)
+                .foregroundStyle(Color.accent)
+                .accessibilityHidden(true)
         }
-        .padding(.vertical, 4)
     }
 }

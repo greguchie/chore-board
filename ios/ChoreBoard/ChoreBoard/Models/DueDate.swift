@@ -16,6 +16,22 @@ nonisolated enum DueDate {
 
     static var today: String { string(from: .now) }
 
+    /// "today", "tomorrow", "yesterday", a weekday within 6 days, or a short date.
+    static func relative(_ value: String, now: Date = .now, calendar: Calendar = .current) -> String {
+        guard let date = date(from: value, calendar: calendar),
+              let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: date).day
+        else { return value }
+        var format = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
+        switch days {
+        case 0: return "today"
+        case 1: return "tomorrow"
+        case -1: return "yesterday"
+        case -6...6: format = format.weekday(.wide)
+        default: format = format.day().month(.abbreviated)
+        }
+        return date.formatted(format)
+    }
+
     /// "Nov 1, 2026" for display.
     static func display(_ value: String) -> String {
         date(from: value)?.formatted(date: .abbreviated, time: .omitted) ?? value

@@ -18,6 +18,12 @@ final class BoardsViewModel {
     /// A failed refresh or delete. Shown as an alert while the list stays visible.
     var actionError: String?
 
+    /// Open tasks on all boards; nil until the server has sent any counts.
+    var openTaskTotal: Int? {
+        let counts = boards.compactMap(\.openTaskCount)
+        return counts.isEmpty ? nil : counts.reduce(0, +)
+    }
+
     private let service: any BoardsProviding
     private let cache: (any OfflineCaching)?
 
@@ -58,7 +64,11 @@ final class BoardsViewModel {
     /// After the editor saves: replace the board if it's listed, otherwise add it.
     func upsert(_ board: Board) {
         if let index = boards.firstIndex(where: { $0.id == board.id }) {
-            boards[index] = board
+            var updated = board
+            // Only the list response carries the task summary: keep the one we have.
+            updated.openTaskCount = board.openTaskCount ?? boards[index].openTaskCount
+            updated.nextDueTask = board.nextDueTask ?? boards[index].nextDueTask
+            boards[index] = updated
         } else {
             boards.append(board)
         }
