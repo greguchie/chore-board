@@ -118,7 +118,7 @@ The full OWASP Top 10 mapping is in [`SECURITY.md`](SECURITY.md).
 |---|---|---|---|
 | Vitest | Auth, roles, boards, tasks, invites, App Store verification and webhooks, shutdown, Simulator push | 78 tests, ~57% line coverage (floor enforced) | Every PR |
 | Newman (Postman) | The whole REST API end to end, generated from a script | 103 requests, 177 assertions | Every PR, against the Docker image |
-| iOS (Swift Testing) | Login and token refresh, boards and tasks view models, real-time merging, deep links and navigation, offline cache, StoreKit plans, push, telemetry | 170 tests | Every PR that touches `ios/` |
+| iOS (Swift Testing) | Login and token refresh, boards and tasks view models, real-time merging, deep links and navigation, offline cache, StoreKit plans, push, telemetry, design system (contrast, sizes) | 175 tests | Every PR that touches `ios/` |
 
 ## Run it
 
