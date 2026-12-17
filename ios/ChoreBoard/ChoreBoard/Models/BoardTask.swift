@@ -43,6 +43,12 @@ nonisolated struct BoardTask: Codable, Hashable, Identifiable, Sendable {
     let createdAt: Date
     let updatedAt: Date
 
+    /// "YYYY-MM-DD" strings sort like dates. Done tasks are never overdue.
+    func isOverdue(today: String = DueDate.today) -> Bool {
+        guard let dueDate, status != .done else { return false }
+        return dueDate < today
+    }
+
     /// A copy with a new status, used to update the screen before the server answers.
     /// completedAt mirrors the server rule: set when done, cleared otherwise.
     func withStatus(_ newStatus: TaskStatus) -> BoardTask {

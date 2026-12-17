@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Every button in the app uses one of these three styles, so each has a pressed state.
+// Every button in the app uses one of these styles, so each has a pressed state.
 // The accent colour appears only here and on other controls, never on plain content.
 
 /// The screen's one main button: solid and full width.
@@ -54,6 +54,23 @@ struct CardButtonStyle: ButtonStyle {
             .contentShape(.rect(cornerRadius: Layout.cornerRadius))
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
+}
+
+/// A tappable row inside a card. Tints itself while pressed.
+struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(maxWidth: .infinity, minHeight: Layout.minTapHeight, alignment: .leading)
+            .padding(.horizontal, Spacing.s)
+            .background(configuration.isPressed ? Color.surfacePressed : .clear,
+                        in: .rect(cornerRadius: Layout.cornerRadius))
+            .contentShape(.rect(cornerRadius: Layout.cornerRadius))
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == RowButtonStyle {
+    static var row: Self { Self() }
 }
 
 extension ButtonStyle where Self == MainButtonStyle {

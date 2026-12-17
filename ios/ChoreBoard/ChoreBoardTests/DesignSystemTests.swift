@@ -40,6 +40,8 @@ struct DesignSystemTests {
             ("accent on pressed surface", .accent, .surfacePressed),
             ("main button", .onAccent, .accent),
             ("pressed main button", .onAccent, .accentPressed),
+            ("error on card", .danger, .cardBackground),
+            ("error on screen", .danger, .screenBackground),
             ("disabled main button", .inkSecondary, .controlDisabled),
         ]
         for (name, foreground, background) in text {

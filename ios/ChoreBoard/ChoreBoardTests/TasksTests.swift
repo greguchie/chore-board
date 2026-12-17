@@ -76,8 +76,8 @@ struct TasksTests {
         #expect(viewModel.tasks(in: .todo).map(\.title) == ["Bins"])
         #expect(viewModel.tasks(in: .inProgress).map(\.title) == ["Dishes"])
         #expect(viewModel.tasks(in: .done).map(\.title) == ["Laundry"])
-        #expect(viewModel.assigneeName(for: viewModel.tasks[0]) == "Sam")
-        #expect(viewModel.assigneeName(for: viewModel.tasks[1]) == nil)
+        #expect(viewModel.detail(for: viewModel.tasks[0], myUserId: nil) == "Sam")
+        #expect(viewModel.detail(for: viewModel.tasks[1], myUserId: nil) == nil)
     }
 
     @Test func toggleDoneSendsOnlyTheStatus() async {

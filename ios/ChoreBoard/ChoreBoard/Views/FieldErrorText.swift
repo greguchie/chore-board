@@ -6,7 +6,7 @@ struct FieldErrorText: View {
 
     var body: some View {
         Text(message)
-            .font(.footnote)
-            .foregroundStyle(.red)
+            .textStyle(.body)
+            .foregroundStyle(Color.danger)
     }
 }

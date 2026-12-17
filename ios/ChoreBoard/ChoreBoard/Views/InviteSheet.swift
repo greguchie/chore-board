@@ -15,64 +15,89 @@ struct InviteSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("Anyone with this link can join \(boardName) as a member. It works for 7 days.")
-                        .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Invite people")
+                        .textStyle(.title)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("7 days")
+                        .textStyle(.number)
+                    Text("until this link stops working")
+                        .textStyle(.body)
                 }
+                .padding(.horizontal, Spacing.s)
+                .accessibilityElement(children: .combine)
 
-                Section("Invite link") {
-                    if let link = viewModel.link {
-                        Text(link.absoluteString)
-                            .font(.footnote.monospaced())
-                            .textSelection(.enabled)
-                        Button("Share link", systemImage: "square.and.arrow.up") {
-                            isSharing = true
-                        }
-                        .bold()
-                        Button(copied ? "Copied" : "Copy link",
-                               systemImage: copied ? "checkmark" : "doc.on.doc") {
-                            UIPasteboard.general.string = link.absoluteString
-                            copied = true
-                        }
-                    } else if let message = viewModel.errorMessage {
-                        Label(message, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
-                        Button("Try again") { Task { await viewModel.create() } }
-                    } else {
-                        ProgressView("Creating link…")
-                    }
-                }
+                linkCard
 
+                Text("Anyone with the link can join \(boardName) as a member.")
+                    .textStyle(.body)
+                    .foregroundStyle(Color.inkSecondary)
+                    .padding(.horizontal, Spacing.s)
                 if let summary = viewModel.shareSummary {
-                    Section {
-                        Label(summary, systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    }
+                    Text(summary)
+                        .textStyle(.body, weight: .semibold)
+                        .padding(.horizontal, Spacing.s)
                 }
             }
-            .navigationTitle("Invite people")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-            .sheet(isPresented: $isSharing) {
-                if let link = viewModel.link {
-                    ShareSheet(items: [link], excludedActivityTypes: ShareSheet.linkExclusions) { result in
-                        viewModel.recordShare(result)
-                        if case .shared = result { telemetry.log(.inviteShared) }
-                        isSharing = false   // close our wrapper sheet too, so no blank sheet is left
-                    }
-                    .presentationDetents([.medium, .large])
-                    .ignoresSafeArea()
-                }
-            }
-            .task {
-                if viewModel.link == nil { await viewModel.create() }
+            .padding(.horizontal, Spacing.l)
+            .padding(.bottom, Spacing.l)
+        }
+        .foregroundStyle(Color.ink)
+        .background(Color.screenBackground)
+        .topBar {
+            Button("Done") { dismiss() }
+                .buttonStyle(.quiet)
+        }
+        .bottomBar {
+            if viewModel.errorMessage == nil {
+                Button("Share link") { isSharing = true }
+                    .buttonStyle(.main)
+                    .disabled(viewModel.link == nil)
+            } else {
+                Button("Try again") { Task { await viewModel.create() } }
+                    .buttonStyle(.main)
             }
         }
+        .sheet(isPresented: $isSharing) {
+            if let link = viewModel.link {
+                ShareSheet(items: [link], excludedActivityTypes: ShareSheet.linkExclusions) { result in
+                    viewModel.recordShare(result)
+                    if case .shared = result { telemetry.log(.inviteShared) }
+                    isSharing = false   // close our wrapper sheet too, so no blank sheet is left
+                }
+                .presentationDetents([.medium, .large])
+                .ignoresSafeArea()
+            }
+        }
+        .task {
+            if viewModel.link == nil { await viewModel.create() }
+        }
+    }
+
+    private var linkCard: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            if let link = viewModel.link {
+                Text(link.absoluteString)
+                    .textStyle(.body)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, Spacing.m)
+                    .padding(.top, Spacing.s)
+                Button(copied ? "Copied" : "Copy link") {
+                    UIPasteboard.general.string = link.absoluteString
+                    copied = true
+                }
+                .buttonStyle(.quiet)
+            } else if let message = viewModel.errorMessage {
+                FieldErrorText(message: message)
+                    .padding(Spacing.m)
+            } else {
+                ProgressView("Creating link…")
+                    .textStyle(.body)
+                    .padding(Spacing.m)
+            }
+        }
+        .card(padding: Spacing.s)
     }
 }

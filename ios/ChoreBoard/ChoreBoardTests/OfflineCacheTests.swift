@@ -123,7 +123,7 @@ struct OfflineCacheTests {
 
         #expect(viewModel.tasks.map(\.title) == ["Bins"])
         let first = try #require(viewModel.tasks.first)   // fails cleanly instead of crashing
-        #expect(viewModel.assigneeName(for: first) == "Sam")
+        #expect(viewModel.detail(for: first, myUserId: nil)?.hasPrefix("Sam") == true)
         #expect(viewModel.isOffline)
     }
 

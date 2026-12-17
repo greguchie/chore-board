@@ -13,58 +13,58 @@ struct BoardEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $viewModel.name)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                Text(viewModel.title)
+                    .textStyle(.title)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, Spacing.s)
+                VStack(spacing: Spacing.l) {
+                    FormField(label: "Name", prompt: "Flat 4B", text: $viewModel.name,
+                              error: viewModel.visibleNameError)
                         .textInputAutocapitalization(.words)
                         .focused($nameFocused)
-                    if let error = viewModel.visibleNameError {
-                        FieldErrorText(message: error)
-                    }
+                    FormField(label: "Description", prompt: "Optional: who it's for", text: $viewModel.details,
+                              error: viewModel.visibleDetailsError, minLines: 3)
                 }
-
-                Section {
-                    TextField("Description (optional)", text: $viewModel.details, axis: .vertical)
-                        .lineLimit(3...6)
-                    if let error = viewModel.visibleDetailsError {
-                        FieldErrorText(message: error)
-                    }
-                } footer: {
-                    Text("For example, who's on it or what it's for.")
-                }
-
+                .card(padding: Spacing.l)
                 if let message = viewModel.errorMessage {
-                    Section {
-                        Label(message, systemImage: viewModel.needsUpgrade ? "lock.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(viewModel.needsUpgrade ? Color.primary : Color.red)
-                        if viewModel.needsUpgrade {
+                    if viewModel.needsUpgrade {
+                        VStack(alignment: .leading, spacing: Spacing.s) {
+                            Text(message)
+                                .textStyle(.body)
+                                .padding(.horizontal, Spacing.m)
+                                .padding(.top, Spacing.s)
                             Button("See Premium") { showPaywall = true }
-                                .bold()
+                                .buttonStyle(.quiet)
                         }
-                    }
-                }
-            }
-            .navigationTitle(viewModel.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                        .disabled(viewModel.isSaving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if viewModel.isSaving {
-                        ProgressView()
+                        .card(padding: Spacing.s)
                     } else {
-                        Button("Save", action: save)
-                            .bold()
+                        FieldErrorText(message: message)
+                            .padding(.horizontal, Spacing.s)
                     }
                 }
             }
-            .interactiveDismissDisabled(viewModel.isSaving)
-            .sheet(isPresented: $showPaywall) { PaywallView(source: .boardEditor) }
-            .onAppear { nameFocused = viewModel.existing == nil }
+            .padding(.horizontal, Spacing.l)
+            .padding(.bottom, Spacing.l)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .foregroundStyle(Color.ink)
+        .background(Color.screenBackground)
+        .topBar {
+            Button("Cancel") { dismiss() }
+                .buttonStyle(.quiet)
+                .disabled(viewModel.isSaving)
+        }
+        .bottomBar {
+            Button(viewModel.isSaving ? "Saving…" : viewModel.existing == nil ? "Create board" : "Save board",
+                   action: save)
+                .buttonStyle(.main)
+                .disabled(viewModel.isSaving)
+        }
+        .interactiveDismissDisabled(viewModel.isSaving)
+        .sheet(isPresented: $showPaywall) { PaywallView(source: .boardEditor) }
+        .onAppear { nameFocused = viewModel.existing == nil }
     }
 
     private func save() {

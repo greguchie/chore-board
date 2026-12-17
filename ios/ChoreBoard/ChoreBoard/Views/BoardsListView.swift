@@ -36,6 +36,9 @@ struct BoardsListView: View {
             .toolbar(.hidden, for: .navigationBar)   // the screen draws its own heading
             .navigationDestination(for: Route.self) { route in
                 destination(for: route)
+                    // A link can swap one board for another in place. Without its own
+                    // identity the screen would keep showing the first board.
+                    .id(route)
             }
             .sheet(item: $sheet, onDismiss: openNewBoard) { sheet in
                 BoardEditorView(service: service, existing: sheet.board) { saved in
