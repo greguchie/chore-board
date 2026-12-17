@@ -26,6 +26,21 @@ struct NavigationTests {
         #expect(router.path == [.board(target)])
     }
 
+    @Test func linksAndResetLeaveTheAccountTab() {
+        let router = AppRouter()
+        router.tab = .account
+        router.showBoard(UUID())
+        #expect(router.tab == .boards)
+
+        router.tab = .account
+        router.showTask(boardId: UUID(), taskId: UUID())
+        #expect(router.tab == .boards)
+
+        router.tab = .account
+        router.reset()
+        #expect(router.tab == .boards)
+    }
+
     @Test func resetClearsHistory() {
         let router = AppRouter()
         router.open(.board(UUID()))

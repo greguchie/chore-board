@@ -14,6 +14,10 @@ final class CachedBoard {
     var createdAt: Date
     var updatedAt: Date
     var position: Int
+    // Added in CB-8.3. Optional, so SwiftData upgrades an existing store by itself.
+    var openTaskCount: Int?
+    var nextDueTitle: String?
+    var nextDueDate: String?
 
     init(_ board: Board, position: Int) {
         serverId = board.id
@@ -23,13 +27,21 @@ final class CachedBoard {
         role = board.myRole.rawValue
         createdAt = board.createdAt
         updatedAt = board.updatedAt
+        openTaskCount = board.openTaskCount
+        nextDueTitle = board.nextDueTask?.title
+        nextDueDate = board.nextDueTask?.dueDate
         self.position = position
     }
 
     var board: Board? {
         guard let myRole = BoardRole(rawValue: role) else { return nil }
+        var nextDueTask: NextDueTask?
+        if let nextDueTitle, let nextDueDate {
+            nextDueTask = NextDueTask(title: nextDueTitle, dueDate: nextDueDate)
+        }
         return Board(id: serverId, name: name, description: details, ownerId: ownerId,
-                     createdAt: createdAt, updatedAt: updatedAt, myRole: myRole)
+                     createdAt: createdAt, updatedAt: updatedAt, myRole: myRole,
+                     openTaskCount: openTaskCount, nextDueTask: nextDueTask)
     }
 }
 

@@ -6,8 +6,8 @@ struct OfflineBanner: View {
 
     var body: some View {
         Label(message, systemImage: "wifi.slash")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .textStyle(.body)
+            .foregroundStyle(Color.inkSecondary)
     }
 
     private var message: String {

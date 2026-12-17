@@ -26,11 +26,20 @@ struct RootView: View {
     var body: some View {
         Group {
             if session.isLoggedIn {
-                NavigationStack(path: $router.path) {
-                    BoardsListView(service: APIBoardsService(api: .shared),
-                                   tasksService: APITasksService(api: .shared),
-                                   cache: cache,
-                                   invites: invites)
+                // The system tab bar is hidden: AppTabBar replaces it on each tab's first screen.
+                TabView(selection: $router.tab) {
+                    NavigationStack(path: $router.path) {
+                        BoardsListView(service: APIBoardsService(api: .shared),
+                                       tasksService: APITasksService(api: .shared),
+                                       cache: cache,
+                                       invites: invites)
+                    }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(AppTab.boards)
+
+                    AccountView()
+                        .toolbar(.hidden, for: .tabBar)
+                        .tag(AppTab.account)
                 }
                 .environment(router)
                 .environment(deepLinks)

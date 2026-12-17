@@ -108,10 +108,11 @@ nonisolated enum ServerMessage: Decodable, Equatable, Sendable {
 }
 
 extension Board {
-    /// Shared fields from an event, with this user's own role kept.
+    /// Shared fields from an event. This user's own role and the task summary are kept.
     func applying(_ details: BoardDetails) -> Board {
         Board(id: id, name: details.name, description: details.description, ownerId: details.ownerId,
-              createdAt: details.createdAt, updatedAt: details.updatedAt, myRole: myRole)
+              createdAt: details.createdAt, updatedAt: details.updatedAt, myRole: myRole,
+              openTaskCount: openTaskCount, nextDueTask: nextDueTask)
     }
 }
 
