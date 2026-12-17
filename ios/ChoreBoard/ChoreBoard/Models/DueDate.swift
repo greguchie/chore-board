@@ -32,8 +32,23 @@ nonisolated enum DueDate {
         return date.formatted(format)
     }
 
-    /// "Nov 1, 2026" for display.
-    static func display(_ value: String) -> String {
-        date(from: value)?.formatted(date: .abbreviated, time: .omitted) ?? value
+    /// The big date in the task editor: "18 Dec".
+    static func short(_ date: Date) -> String {
+        date.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// Under the big date: "Due Friday, in 2 days", "Was due Monday, 3 days ago".
+    static func caption(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                           to: calendar.startOfDay(for: date)).day ?? 0
+        let weekday = date.formatted(Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar,
+                                                      timeZone: calendar.timeZone).weekday(.wide))
+        switch days {
+        case 0: return "Due today"
+        case 1: return "Due tomorrow"
+        case -1: return "Was due yesterday"
+        case 2...: return "Due \(weekday), in \(days) days"
+        default: return "Was due \(weekday), \(-days) days ago"
+        }
     }
 }

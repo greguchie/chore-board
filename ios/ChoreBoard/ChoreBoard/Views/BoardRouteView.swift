@@ -25,28 +25,31 @@ struct BoardRouteView: View {
             switch viewModel.state {
             case .loading:
                 ProgressView("Opening board…")
+                    .textStyle(.body)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .topBar { BackButton() }
 
             case .loaded(let board):
                 BoardDetailView(board: board, service: tasksService, cache: cache, invites: invites,
                                 focusTaskId: focusTaskId)
 
             case .notFound:
-                ContentUnavailableView("Board not available",
-                                       systemImage: "questionmark.folder",
-                                       description: Text("It may have been deleted, or you're no longer a member."))
+                MessageView(title: "Board not available",
+                            message: "It may have been deleted, or you're no longer a member.")
+                    .frame(maxHeight: .infinity)
+                    .topBar { BackButton() }
 
             case .failed(let message):
-                ContentUnavailableView {
-                    Label("Couldn't open board", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(message)
-                } actions: {
-                    Button("Try again") { Task { await viewModel.load() } }
-                        .buttonStyle(.borderedProminent)
+                MessageView(title: "Couldn't open board", message: message, actionTitle: "Try again") {
+                    Task { await viewModel.load() }
                 }
+                .frame(maxHeight: .infinity)
+                .topBar { BackButton() }
             }
         }
+        .foregroundStyle(Color.ink)
+        .background(Color.screenBackground)
+        .toolbar(.hidden, for: .navigationBar)   // replaced by topBar: no blur or floating buttons
         .task { await viewModel.load() }
     }
 }

@@ -42,9 +42,51 @@ final class TasksViewModel {
         tasks.filter { $0.status == status }
     }
 
-    func assigneeName(for task: BoardTask) -> String? {
-        guard let id = task.assigneeId else { return nil }
-        return members.first { $0.id == id }?.name
+    // MARK: What the screen says
+
+    var openTaskCount: Int { tasks.count { $0.status != .done } }
+
+    /// Only one badge per screen, so it goes to the task that has been overdue longest.
+    func badgedTaskId(today: String = DueDate.today) -> UUID? {
+        tasks
+            .filter { $0.isOverdue(today: today) }
+            .min { ($0.dueDate ?? "", $0.createdAt) < ($1.dueDate ?? "", $1.createdAt) }?
+            .id
+    }
+
+    /// The line under a task's title: "You, due tomorrow", "Sam, overdue since Monday".
+    func detail(for task: BoardTask, myUserId: UUID?, now: Date = .now, calendar: Calendar = .current) -> String? {
+        var parts: [String] = []
+        if let member = members.first(where: { $0.id == task.assigneeId }) {
+            parts.append(member.userId == myUserId ? "You" : member.name)
+        }
+        if let due = task.dueDate, task.status != .done {
+            let today = DueDate.string(from: now, calendar: calendar)
+            let day = DueDate.relative(due, now: now, calendar: calendar)
+            if !task.isOverdue(today: today) {
+                parts.append("due \(day)")
+            } else if badgedTaskId(today: today) == task.id {
+                parts.append("was due \(day)")       // the badge already says "Overdue"
+            } else {
+                parts.append("overdue since \(day)")
+            }
+        }
+        guard let first = parts.first else { return nil }
+        parts[0] = first.prefix(1).uppercased() + first.dropFirst()
+        return parts.joined(separator: ", ")
+    }
+
+    /// Who else is here, or what's wrong with the live connection. Nil when there's nothing to say.
+    func liveStatus(_ connection: RealtimeClient.ConnectionState, myUserId: UUID?) -> String? {
+        switch connection {
+        case .connected:
+            let names = viewers(excluding: myUserId).map(\.name)
+            guard !names.isEmpty else { return nil }
+            return "\(names.formatted(.list(type: .and))) \(names.count == 1 ? "is" : "are") here now"
+        case .connecting: return "Connecting…"
+        case .waitingToRetry: return "Reconnecting…"
+        case .idle: return nil
+        }
     }
 
     /// Stale-while-revalidate: show the saved copy at once, then refresh.

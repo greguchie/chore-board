@@ -28,27 +28,24 @@ struct BoardDetailView: View {
         invites != nil && viewModel.board.myRole.canEditBoard && viewModel.state == .loaded
     }
 
+    private var myUserId: UUID? { session?.currentUser?.id }
+
     var body: some View {
         content
-            .navigationTitle(viewModel.board.name)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { sheet = .create } label: {
-                        Label("New task", systemImage: "plus")
-                    }
-                    .disabled(viewModel.state != .loaded)
-                }
+            .foregroundStyle(Color.ink)
+            .background(Color.screenBackground)
+            .topBar {
+                BackButton()
+                Spacer()
                 if canInvite {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { showInvite = true } label: {
-                            Label("Invite people", systemImage: "person.badge.plus")
-                        }
-                    }
+                    Button("Invite") { showInvite = true }
+                        .buttonStyle(.quiet)
                 }
             }
             .sheet(item: $sheet) { sheet in
                 TaskEditorView(service: service, boardId: viewModel.board.id,
-                               members: viewModel.members, existing: sheet.task) { saved in
+                               members: viewModel.members, myUserId: myUserId,
+                               existing: sheet.task) { saved in
                     viewModel.upsert(saved)
                     if sheet.task == nil { telemetry.log(.taskCreated) }
                 }
@@ -84,73 +81,88 @@ struct BoardDetailView: View {
         switch viewModel.state {
         case .loading:
             ProgressView("Loading tasks…")
+                .textStyle(.body)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         case .failed(let message):
-            ContentUnavailableView {
-                Label("Couldn't load tasks", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(message)
-            } actions: {
-                Button("Try again") { Task { await viewModel.retry() } }
-                    .buttonStyle(.borderedProminent)
+            MessageView(title: "Couldn't load tasks", message: message, actionTitle: "Try again") {
+                Task { await viewModel.retry() }
             }
+            .frame(maxHeight: .infinity)
 
         case .unavailable(let message):
-            ContentUnavailableView("Board not available",
-                                   systemImage: "questionmark.folder",
-                                   description: Text(message))
+            MessageView(title: "Board not available", message: message)
+                .frame(maxHeight: .infinity)
 
         case .loaded:
+            // A List rather than a ScrollView for its swipe actions and pull to refresh.
             List {
-                if viewModel.isOffline {
-                    Section { OfflineBanner(cachedAt: viewModel.cachedAt) }
-                }
-                Section {
-                    if let description = viewModel.board.description, !description.isEmpty {
-                        Text(description)
-                            .foregroundStyle(.secondary)
+                Group {
+                    header
+                    if viewModel.tasks.isEmpty {
+                        MessageView(title: "No tasks yet", message: "Add the first chore for this board.")
                     }
-                    LabeledContent("Your role") {
-                        RoleBadge(role: viewModel.board.myRole)
-                    }
-                    if let realtime {
-                        LabeledContent("Live updates") {
-                            LiveStatus(state: realtime.connectionState)
-                        }
-                        // Only while connected: when offline we don't know who's here.
-                        if realtime.connectionState == .connected {
-                            LabeledContent("Here now") {
-                                Text(hereNow)
-                            }
-                        }
-                    }
-                }
-
-                if viewModel.tasks.isEmpty {
-                    ContentUnavailableView {
-                        Label("No tasks yet", systemImage: "checklist")
-                    } description: {
-                        Text("Add the first chore for this board.")
-                    } actions: {
-                        Button("Add a task") { sheet = .create }
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .listRowBackground(Color.clear)
-                } else {
                     ForEach(TaskStatus.allCases, id: \.self) { status in
-                        let group = viewModel.tasks(in: status)
-                        if !group.isEmpty {
-                            Section("\(status.title) (\(group.count))") {
-                                ForEach(group) { task in
-                                    row(for: task)
-                                }
-                            }
-                        }
+                        group(status)
                     }
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: Spacing.l, bottom: 0, trailing: Spacing.l))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .refreshable { await viewModel.load() }
+            .bottomBar {
+                Button("Add task") { sheet = .create }
+                    .buttonStyle(.main)
+            }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(viewModel.board.name)
+                .textStyle(.title)
+                .accessibilityAddTraits(.isHeader)
+            Text(viewModel.openTaskCount, format: .number)
+                .textStyle(.number)
+                .contentTransition(.numericText())
+            Text(viewModel.openTaskCount == 1 ? "task left" : "tasks left")
+                .textStyle(.body)
+            Group {
+                if viewModel.isOffline {
+                    OfflineBanner(cachedAt: viewModel.cachedAt)
+                } else if let realtime,
+                          let status = viewModel.liveStatus(realtime.connectionState, myUserId: myUserId) {
+                    Text(status)
+                }
+                if let description = viewModel.board.description, !description.isEmpty {
+                    Text(description)
                 }
             }
-            .refreshable { await viewModel.load() }
+            .textStyle(.body)
+            .foregroundStyle(Color.inkSecondary)
+            .padding(.top, Spacing.xs)
+        }
+        .padding(.horizontal, Spacing.s)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A heading and one card holding every task with this status.
+    @ViewBuilder
+    private func group(_ status: TaskStatus) -> some View {
+        let tasks = viewModel.tasks(in: status)
+        if !tasks.isEmpty {
+            Text(status.title)
+                .textStyle(.title)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, Spacing.s)
+                .padding(.top, Spacing.xxl)
+                .padding(.bottom, Spacing.s)
+            ForEach(tasks) { task in
+                row(for: task, isFirst: task.id == tasks.first?.id, isLast: task.id == tasks.last?.id)
+            }
         }
     }
 
@@ -165,15 +177,10 @@ struct BoardDetailView: View {
         }
     }
 
-    /// "Just you", "Sam", "Alex and Sam", "Alex, Jo and Sam".
-    private var hereNow: String {
-        let others = viewModel.viewers(excluding: session?.currentUser?.id).map(\.name)
-        return others.isEmpty ? "Just you" : others.formatted(.list(type: .and))
-    }
-
-    private func row(for task: BoardTask) -> some View {
+    private func row(for task: BoardTask, isFirst: Bool, isLast: Bool) -> some View {
         TaskRow(task: task,
-                assigneeName: viewModel.assigneeName(for: task),
+                detail: viewModel.detail(for: task, myUserId: myUserId),
+                showsBadge: task.id == viewModel.badgedTaskId(),
                 onToggle: {
                     Task {
                         let target: TaskStatus = task.status == .done ? .todo : .done
@@ -181,6 +188,11 @@ struct BoardDetailView: View {
                     }
                 },
                 onEdit: { sheet = .edit(task) })
+            // Rows share one card: only its outer corners are round.
+            .background(Color.cardBackground, in: .rect(topLeadingRadius: isFirst ? Layout.cornerRadius : 0,
+                                                        bottomLeadingRadius: isLast ? Layout.cornerRadius : 0,
+                                                        bottomTrailingRadius: isLast ? Layout.cornerRadius : 0,
+                                                        topTrailingRadius: isFirst ? Layout.cornerRadius : 0))
             .swipeActions(edge: .leading) {
                 ForEach(TaskStatus.allCases.filter { $0 != task.status }, id: \.self) { target in
                     Button(target.moveLabel) {
@@ -188,7 +200,7 @@ struct BoardDetailView: View {
                             if await viewModel.setStatus(task, to: target), target == .done { telemetry.log(.taskCompleted) }
                         }
                     }
-                    .tint(tint(for: target))
+                    .tint(.fieldBorder)
                 }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -199,14 +211,6 @@ struct BoardDetailView: View {
                     .tint(.red)
                 }
             }
-    }
-
-    private func tint(for status: TaskStatus) -> Color {
-        switch status {
-        case .todo: .gray
-        case .inProgress: .blue
-        case .done: .green
-        }
     }
 }
 
@@ -230,84 +234,55 @@ private nonisolated enum TaskSheet: Identifiable {
     }
 }
 
-/// Shows whether changes from other people are arriving live.
-private struct LiveStatus: View {
-    let state: RealtimeClient.ConnectionState
-
-    var body: some View {
-        switch state {
-        case .connected:
-            // Not a Label: a Label moves the list separator to its title and makes the row tall.
-            HStack(spacing: 6) {
-                Image(systemName: "circle.fill")
-                    .font(.system(size: 8))
-                    .accessibilityHidden(true)
-                Text("On")
-            }
-            .foregroundStyle(.green)
-        case .connecting:
-            Text("Connecting…").foregroundStyle(.secondary)
-        case .waitingToRetry:
-            Text("Reconnecting…").foregroundStyle(.orange)
-        case .idle:
-            Text("Off").foregroundStyle(.secondary)
-        }
-    }
-}
-
 private struct TaskRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let task: BoardTask
-    let assigneeName: String?
+    let detail: String?
+    let showsBadge: Bool
     let onToggle: () -> Void
     let onEdit: () -> Void
 
     private var isDone: Bool { task.status == .done }
-    private var isOverdue: Bool {
-        guard let due = task.dueDate, !isDone else { return false }
-        return due < DueDate.today   // "YYYY-MM-DD" strings sort like dates
-    }
-    private var statusColor: Color {
-        switch task.status {
-        case .todo: .secondary
-        case .inProgress: .blue
-        case .done: .green
-        }
-    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(spacing: 0) {
             Button(action: onToggle) {
                 Image(systemName: task.status.symbol)
-                    .font(.title2)
-                    .foregroundStyle(statusColor)
+                    .imageScale(.large)
+                    .textStyle(.title)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.quiet)
             .accessibilityLabel(isDone ? "Mark as not done" : "Mark as done")
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(task.title)
-                    .strikethrough(isDone)
-                    .foregroundStyle(isDone ? Color.secondary : Color.primary)
-
-                if assigneeName != nil || task.dueDate != nil {
-                    HStack(spacing: 12) {
-                        if let assigneeName {
-                            Label(assigneeName, systemImage: "person")
-                        }
-                        if let due = task.dueDate {
-                            Label(isOverdue ? "Overdue · \(DueDate.display(due))" : DueDate.display(due),
-                                  systemImage: "calendar")
-                                .foregroundStyle(isOverdue ? Color.red : Color.secondary)
+            Button(action: onEdit) {
+                // Side by side normally, stacked when the text is very large.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.s))
+                    : AnyLayout(HStackLayout(spacing: Spacing.s))
+                layout {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(task.title)
+                            .textStyle(.body, weight: .semibold)
+                            .strikethrough(isDone)
+                            .foregroundStyle(isDone ? Color.inkSecondary : .ink)
+                        if let detail {
+                            Text(detail)
+                                .textStyle(.body)
+                                .foregroundStyle(Color.inkSecondary)
                         }
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if showsBadge {
+                        StatusBadge("Overdue")
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onEdit)
+            .buttonStyle(.row)
+            .accessibilityHint("Opens the task")
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Spacing.s)
+        .padding(.leading, Spacing.xs)
+        .padding(.trailing, Spacing.s)
     }
 }
